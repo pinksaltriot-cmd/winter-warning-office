@@ -308,6 +308,37 @@ WWO.severity = function(storm, city){
   return {level, base, fired: fired.map(m => m.id), domains, sum, mapped, S, floorLifted: S > mapped};
 };
 
+// Confidence (spec 4.6): probability of the S-rated impact, capped by lead time.
+// Both floors are inclusive. S1 caps at C3. The caps are why the system cannot shout early.
+WWO.CONF = [ {C:5, prob:90, lead:12}, {C:4, prob:70, lead:48}, {C:3, prob:50, lead:72}, {C:2, prob:30, lead:120} ];
+WWO.confidence = function(prob, leadH, S){
+  const hit = WWO.CONF.find(r => prob >= r.prob && leadH <= r.lead);
+  const byProb = WWO.CONF.find(r => prob >= r.prob);
+  let C = hit ? hit.C : 1, capped = (byProb && byProb.C > C) ? 'lead time' : null;
+  if (S === 1 && C > 3){ C = 3; capped = 'S1 caps at C3'; }
+  return {C, capped};
+};
+
+// The ladder (spec 4.1), ordered by confidence, not severity. A zone takes the highest rung
+// whose S floor and C floor it both clears.
+WWO.LADDER = [
+  {name:'Outlook', S:1, C:1}, {name:'Statement', S:2, C:2}, {name:'Watch', S:3, C:3},
+  {name:'Advisory', S:2, C:4}, {name:'Warning', S:3, C:4}, {name:'Emergency', S:5, C:5},
+];
+WWO.alertFor = function(S, C){
+  if (!S) return 'Unrated';
+  for (let i = WWO.LADDER.length - 1; i >= 0; i--){
+    const r = WWO.LADDER[i]; if (S >= r.S && C >= r.C) return r.name;
+  }
+  return 'Unrated';
+};
+WWO.rate = function(storm, city, prob, leadH){
+  const sev = WWO.severity(storm, city);
+  const conf = WWO.confidence(prob, leadH, sev.S);
+  const alert = (sev.S === 0 || !(prob > 0)) ? 'Unrated' : WWO.alertFor(sev.S, conf.C);
+  return {alert, S: sev.S, C: conf.C, sev, conf};
+};
+
 /*@@ENGINE*/
 
 /* ================= EXAMPLES ================= */
@@ -385,6 +416,25 @@ window.__wwoTests.push((t) => {
   t('no precip = S0', sev({}).S === 0);
   t('Fri PM adds T+1 D+1', JSON.stringify(sev({snow:2, onset:'friPm'}).domains) === '{"T":3,"I":2,"L":2,"D":3}');
   t('severity words', WWO.SEV_WORDS[4] === 'Major' && WWO.SEV_WORDS[5] === 'Crippling/Historic');
+});
+window.__wwoTests.push((t) => {
+  const C = (p,h,S=3) => WWO.confidence(p,h,S).C;
+  t('C5 needs ≥90% and ≤12 h', C(90,12) === 5 && C(95,13) === 4 && C(89,6) === 4);
+  t('95% at 40 h is C4', C(95,40) === 4);
+  t('inclusive caps', C(70,48) === 4 && C(50,72) === 3 && C(30,120) === 2);
+  t('just past caps', C(99,49) === 3 && C(99,73) === 2 && C(99,121) === 1);
+  t('low probability is C1', C(29,6) === 1);
+  t('S1 caps at C3', C(99,6,1) === 3 && WWO.confidence(99,6,1).capped === 'S1 caps at C3');
+  t('lead-time cap is named', WWO.confidence(99,40,3).capped === 'lead time');
+  const A = WWO.alertFor;
+  t('ladder examples', A(5,3) === 'Watch' && A(5,4) === 'Warning' && A(4,5) === 'Warning' && A(2,5) === 'Advisory' && A(5,5) === 'Emergency');
+  t('Advisory outranks Watch', WWO.LADDER.findIndex(r => r.name === 'Advisory') > WWO.LADDER.findIndex(r => r.name === 'Watch'));
+  t('S1 is at most an Outlook', A(1,3) === 'Outlook');
+  t('S0 is Unrated', A(0,5) === 'Unrated');
+  const tul = WWO.findCity('Tulsa, OK'), blank = WWO.blankStorm();
+  t('cannot shout early: sure S5 at 120 h is a Statement', WWO.rate({...blank, snow:20}, tul, 95, 120).alert === 'Statement');
+  t('rain only is Unrated', WWO.rate({...blank}, tul, 90, 12).alert === 'Unrated');
+  t('0% probability is Unrated', WWO.rate({...blank, snow:4}, tul, 0, 12).alert === 'Unrated');
 });
 /*@@TESTS*/
 
