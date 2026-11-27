@@ -233,6 +233,36 @@ WWO.resilience = function(annualSnow, lat) {
 /*@@DATA*/
 
 /* ================= ENGINE ================= */
+// A storm, as entered for one zone. Numbers are null when blank ("doesn't apply").
+WWO.blankStorm = () => ({
+  snow:null, sleet:null, ice:null,                 // inches
+  wind:null, gust:null, vis:null, blowHours:null,  // mph, mph, miles, hours
+  low:null, chill:null,                            // °F
+  onset:null,                                      // 'commute' | 'friPm' | 'overnight' | 'other'
+  afterTemp:null, noMeltOut:false,                 // °F after the storm; next system before melt-out
+  rate:null, duration:null,                        // in/hr, hours
+  iceUnder:false, sleetUnder:false, leaf:false, wetSnow:false, grid:false,
+});
+
+// Tulsa's lines (spec 4.3) are the lower bounds of S2..S5. Snow and sleet scale by
+// R(city) / R(Tulsa) and are rounded before comparing, so the shown line is the used line.
+// Ice is fixed everywhere.
+WWO.TULSA = { snow:[1,3,6,12], sleet:[0.25,0.75,1.5], ice:[0.05,0.15,0.30,0.60] };
+WWO.thresholds = function(city){
+  const mult = WWO.resilience(city.snow, city.lat) / 0.75;
+  const r10 = x => Math.round(x * 10) / 10, r20 = x => Math.round(x * 20) / 20;
+  return { mult,
+    snow: WWO.TULSA.snow.map(x => r10(x * mult)),
+    sleet: WWO.TULSA.sleet.map(x => r20(x * mult)),
+    ice: WWO.TULSA.ice.slice() };
+};
+// 0 = no frozen precipitation; otherwise 1..5, the highest of snow, sleet and ice.
+WWO.precipLevel = function(storm, city){
+  const th = WWO.thresholds(city);
+  const one = (amt, lines) => (amt == null || !(amt > 0)) ? 0 : 1 + lines.filter(l => amt >= l).length;
+  return Math.max(one(storm.snow, th.snow), one(storm.sleet, th.sleet), one(storm.ice, th.ice));
+};
+
 /*@@ENGINE*/
 
 /* ================= EXAMPLES ================= */
@@ -258,6 +288,29 @@ window.__wwoTests.push((t) => {
   t('R McAlester 0.55', WWO.resilience(WWO.findCity('McAlester, OK').snow, 34.9) === 0.55);
   t('R Idabel 0.45', WWO.resilience(WWO.findCity('Idabel, OK').snow, 33.9) === 0.45);
   t('R zero-snow subtropical 0.13', WWO.resilience(0, 25.8) === 0.13);
+});
+window.__wwoTests.push((t) => {
+  const C = n => WWO.findCity(n), S = o => Object.assign({snow:null,sleet:null,ice:null}, o);
+  const lvl = (o, n='Tulsa, OK') => WWO.precipLevel(S(o), C(n));
+  [[0.9,1],[1.0,2],[3.0,3],[3.2,3],[6.0,4],[7,4],[11.9,4],[12.0,5],[14,5]]
+    .forEach(([s,l]) => t(`Tulsa ${s}" snow = S${l}`, lvl({snow:s}) === l));
+  t('trace counts as S1', lvl({snow:0.01}) === 1);
+  t('zero/blank precip = 0', lvl({snow:0}) === 0 && lvl({}) === 0);
+  t('Tulsa mult exactly 1', WWO.thresholds(C('Tulsa, OK')).mult === 1);
+  t('Tulsa snow lines', JSON.stringify(WWO.thresholds(C('Tulsa, OK')).snow) === '[1,3,6,12]');
+  t('Tulsa sleet lines', JSON.stringify(WWO.thresholds(C('Tulsa, OK')).sleet) === '[0.25,0.75,1.5]');
+  t('Marquette S5 line 35.2', WWO.thresholds(C('Marquette, MI')).snow[3] === 35.2);
+  t('Idabel lines 0.6/1.8/3.6/7.2', JSON.stringify(WWO.thresholds(C('Idabel, OK')).snow) === '[0.6,1.8,3.6,7.2]');
+  t('ice fixed everywhere', ['Tulsa, OK','Marquette, MI','Hagatna, GU'].every(n =>
+    JSON.stringify(WWO.thresholds(C(n)).ice) === '[0.05,0.15,0.3,0.6]'));
+  t('ice 0.10 = S2, 0.20 = S3, 0.60 = S5', lvl({ice:0.10}) === 2 && lvl({ice:0.20}) === 3 && lvl({ice:0.60}) === 5);
+  t('sleet caps at S4', lvl({sleet:10}) === 4);
+  t('mixed takes the highest', lvl({snow:2, ice:0.2}) === 3);
+  t('displayed line is the compared line', (function(){
+    const c = {n:'X', snow:13, lat:35}; const line = WWO.thresholds(c).snow[1];  // R 0.88 → 3.52 → 3.5
+    return line === 3.5 && WWO.precipLevel(S({snow:3.5}), c) === 3; })());
+  t('blankStorm has every field blank', (function(){ const b = WWO.blankStorm();
+    return b.snow === null && b.low === null && b.onset === null && b.grid === false && Object.keys(b).length === 19; })());
 });
 /*@@TESTS*/
 
