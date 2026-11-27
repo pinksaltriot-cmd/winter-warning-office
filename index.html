@@ -263,6 +263,51 @@ WWO.precipLevel = function(storm, city){
   return Math.max(one(storm.snow, th.snow), one(storm.sleet, th.sleet), one(storm.ice, th.ice));
 };
 
+// The 19 modifiers (spec 4.5). They act on domains: T travel, I infrastructure,
+// L life safety, D duration. In the tiered families (wind, airtemp) only the highest tier
+// that applies counts; every other row is its own family, and families stack.
+const has = v => v !== null && v !== undefined && !Number.isNaN(v);
+WWO.MODIFIERS = [
+  {id:1,  family:'timing',  label:'Onset during a commute',                fx:{T:1},          test:s => s.onset === 'commute'},
+  {id:2,  family:'timing',  label:'Friday PM or holiday',                  fx:{T:1,D:1},      test:s => s.onset === 'friPm'},
+  {id:3,  family:'timing',  label:'Overnight, clear by next business day', fx:{D:-1},         test:s => s.onset === 'overnight'},
+  {id:4,  family:'wind',    label:'Sustained wind ≥ 25 mph',               fx:{T:1,D:1},      test:s => has(s.wind) && s.wind >= 25},
+  {id:5,  family:'wind',    label:'Blizzard: ≥ 35 mph, ≤ ¼ mi, 3 h+',      fx:{T:1,D:1,L:1},  test:s => has(s.wind) && s.wind >= 35 && has(s.vis) && s.vis <= 0.25 && has(s.blowHours) && s.blowHours >= 3},
+  {id:6,  family:'wind',    label:'Gusts ≥ 50 mph with frozen precip',     fx:{T:1,D:1,L:1,I:1}, test:(s, lv) => has(s.gust) && s.gust >= 50 && lv > 0},
+  {id:7,  family:'airtemp', label:'Low ≤ 10°F',                            fx:{L:1,D:1},      test:s => has(s.low) && s.low <= 10},
+  {id:8,  family:'airtemp', label:'Low ≤ 0°F',                             fx:{L:1,D:1,I:1},  test:s => has(s.low) && s.low <= 0},
+  {id:9,  family:'airtemp', label:'Low ≤ −10°F',                           fx:{L:2,D:2,I:1},  test:s => has(s.low) && s.low <= -10},
+  {id:10, family:'chill',   label:'Wind chill ≤ −25°F',                    fx:{L:1},          test:s => has(s.chill) && s.chill <= -25},
+  {id:11, family:'melt',    label:'Surface ≥ 34°F after the storm',        fx:{D:-1},         test:s => has(s.afterTemp) && s.afterTemp >= 34},
+  {id:12, family:'nomelt',  label:'No melt-out before the next system',    fx:{D:1},          test:s => !!s.noMeltOut},
+  {id:13, family:'rate',    label:'Rate ≥ 2″/hr',                          fx:{T:1},          test:s => has(s.rate) && s.rate >= 2},
+  {id:14, family:'duration',label:'Duration ≥ 36 h',                       fx:{D:1},          test:s => has(s.duration) && s.duration >= 36},
+  {id:15, family:'iceunder',label:'Ice beneath snow',                      fx:{T:2},          test:s => !!s.iceUnder},
+  {id:16, family:'sleetunder',label:'Sleet beneath snow',                  fx:{T:1,D:1},      test:s => !!s.sleetUnder},
+  {id:17, family:'icewind', label:'Wind ≥ 25 mph with ≥ 0.25″ ice',        fx:{I:1,D:1},      test:s => has(s.wind) && s.wind >= 25 && has(s.ice) && s.ice >= 0.25},
+  {id:18, family:'leaf',    label:'Ice ≥ 0.1″ or wet snow ≥ 3″ on trees in leaf', fx:{I:2}, test:s => !!s.leaf && ((has(s.ice) && s.ice >= 0.1) || (!!s.wetSnow && has(s.snow) && s.snow >= 3))},
+  {id:19, family:'grid',    label:'Regional grid emergency, low ≤ 10°F',   fx:{I:2,L:1},      test:s => !!s.grid && has(s.low) && s.low <= 10},
+];
+WWO.SEV_WORDS = ['', 'Nuisance', 'Disruptive', 'Significant', 'Major', 'Crippling/Historic'];
+WWO._mapSum = sum => sum >= 18 ? 5 : sum >= 15 ? 4 : sum >= 11 ? 3 : sum >= 7 ? 2 : 1;
+
+WWO.severity = function(storm, city){
+  const level = WWO.precipLevel(storm, city);
+  const base = {T:level, I:level, L:level, D:level};
+  if (level === 0) return {level, base, fired:[], domains:{...base}, sum:0, mapped:0, S:0, floorLifted:false};
+  const passing = WWO.MODIFIERS.filter(m => m.test(storm, level));
+  const top = {};   // highest-id passing row per tiered family
+  passing.forEach(m => { if (m.family === 'wind' || m.family === 'airtemp') top[m.family] = m.id; });
+  const fired = passing.filter(m => !(m.family in top) || top[m.family] === m.id);
+  const domains = {...base};
+  fired.forEach(m => Object.entries(m.fx).forEach(([k, v]) => { domains[k] += v; }));
+  Object.keys(domains).forEach(k => { domains[k] = Math.max(1, Math.min(5, domains[k])); });
+  const sum = domains.T + domains.I + domains.L + domains.D;
+  const mapped = WWO._mapSum(sum);
+  const S = Math.max(mapped, Math.max(domains.T, domains.I, domains.L, domains.D) - 1);
+  return {level, base, fired: fired.map(m => m.id), domains, sum, mapped, S, floorLifted: S > mapped};
+};
+
 /*@@ENGINE*/
 
 /* ================= EXAMPLES ================= */
@@ -311,6 +356,35 @@ window.__wwoTests.push((t) => {
     return line === 3.5 && WWO.precipLevel(S({snow:3.5}), c) === 3; })());
   t('blankStorm has every field blank', (function(){ const b = WWO.blankStorm();
     return b.snow === null && b.low === null && b.onset === null && b.grid === false && Object.keys(b).length === 19; })());
+});
+window.__wwoTests.push((t) => {
+  const tul = WWO.findCity('Tulsa, OK');
+  const st = o => Object.assign(WWO.blankStorm(), o);
+  const sev = o => WWO.severity(st(o), tul);
+  t('19 modifiers', WWO.MODIFIERS.length === 19);
+  t('pure snow: every domain = level', JSON.stringify(sev({snow:4}).domains) === '{"T":3,"I":3,"L":3,"D":3}' && sev({snow:4}).S === 3);
+  const f11 = sev({snow:5.7, low:-12});
+  t('Feb 2011 Tulsa: sum 17, S4', f11.sum === 17 && f11.S === 4);
+  const f21 = sev({snow:6.0, low:-13, chill:-25, wind:25, grid:true});
+  t('Feb 2021 Tulsa: sum 20, S5', f21.sum === 20 && f21.S === 5);
+  t('air temp is tiered: only -10 tier fires', (function(){ const f = sev({snow:4, low:-12}).fired;
+    return f.includes(9) && !f.includes(7) && !f.includes(8); })());
+  t('wind is tiered: gust 50 beats 25 mph', (function(){ const f = sev({snow:4, wind:30, gust:55}).fired;
+    return f.includes(6) && !f.includes(4); })());
+  t('blizzard needs all three', sev({snow:4, wind:40, vis:0.25, blowHours:3}).fired.includes(5)
+    && !sev({snow:4, wind:40, vis:0.5, blowHours:3}).fired.includes(5));
+  t('wind chill stacks with air temp', (function(){ const f = sev({snow:4, low:5, chill:-30}).fired; return f.includes(7) && f.includes(10); })());
+  t('zero is a value: 0°F low fires the 0° tier', sev({snow:4, low:0}).fired.includes(8));
+  t('blank is not zero: no low, no temp modifier', !sev({snow:4}).fired.some(id => id >= 7 && id <= 9));
+  t('grid needs low ≤ 10', !sev({snow:4, grid:true, low:20}).fired.includes(19) && sev({snow:4, grid:true, low:10}).fired.includes(19));
+  t('clamp at 1: overnight D-1 on S1', sev({snow:0.5, onset:'overnight'}).domains.D === 1);
+  t('clamp at 5', sev({snow:14, low:-20}).domains.L === 5);
+  t('sum boundaries map', [[6,1],[7,2],[10,2],[11,3],[14,3],[15,4],[17,4],[18,5]].every(([s,S]) => WWO._mapSum(s) === S));
+  t('floor rule lifts S', (function(){ const r = sev({snow:0.5, low:-12, chill:-30});   // T1 I2 L4 D3 = 10 → S2, max 4 → S3
+    return r.mapped === 2 && r.S === 3 && r.floorLifted; })());
+  t('no precip = S0', sev({}).S === 0);
+  t('Fri PM adds T+1 D+1', JSON.stringify(sev({snow:2, onset:'friPm'}).domains) === '{"T":3,"I":2,"L":2,"D":3}');
+  t('severity words', WWO.SEV_WORDS[4] === 'Major' && WWO.SEV_WORDS[5] === 'Crippling/Historic');
 });
 /*@@TESTS*/
 
