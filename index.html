@@ -62,7 +62,8 @@
 <header>
   <span style="font-size:20px">🚨</span>
   <h1 id="apptitle">Winter Warning Office 1.0.0</h1>
-  <span class="sub">rate a storm · show the working · watch the alert climb</span>
+  <span class="sub" id="appsub">rate a storm · show the working · watch the alert climb</span>
+  <button id="langToggle" style="margin-left:auto;font-size:12px;padding:5px 10px">🗣️ Yoopanese</button>
 </header>
 
 <div class="app" id="app">
@@ -423,6 +424,100 @@ WWO.rate = function(storm, city, prob, leadH){
 /*@@EXAMPLES*/
 
 /* ================= UI ================= */
+/* ---------- Yoopanese (language toggle) ----------
+   Display-only, like the other Peter sites: every number and rating is worked out in English
+   and untouched; only the words a person reads are swapped. English is the default and the
+   self-test always runs in English. ?lang=yooper or the header button switches it. */
+WWO.lang = (function(){
+  if (/(\?|&)selftest\b/.test(location.search)) return 'en';
+  const q = /(?:\?|&)lang=(yooper|en)\b/.exec(location.search);
+  if (q) return q[1];
+  try { return localStorage.getItem('wwo.lang') === 'yooper' ? 'yooper' : 'en'; } catch(e){ return 'en'; }
+})();
+WWO.YOOPER = {
+  // chrome
+  'Winter Warning Office':'Da Winter Warnin’ Office, Eh',
+  'rate a storm · show the working · watch the alert climb':'size up a storm · show yer work · watch da alert climb',
+  'Rate a zone':'Rate a spot, eh', 'City':'Where at', 'Probability of the impact (%)':'Chances it hits (%)',
+  'Lead time (hours out)':'How far out (hours)', 'required':'gotta have it', 'required, 0–168':'gotta have it, 0–168',
+  'Add zone':'Add ’er', 'Update zone':'Fix ’er up', 'Cancel edit':'Never mind',
+  'Examples':'Storms ta try', 'Zones':'Da spots', 'Clear all':'Clear ’em all out', 'Edit':'Fix', 'Remove':'Toss it',
+  'Add a city on the left, or load an example.':'Add a town over on da left, or try one o’ dese storms, eh.',
+  'No frozen precipitation':'Nuttin’ frozen comin’ down',
+  '7 days out':'A week out', 'Lead time':'How far out', '6 hours out':'Six hours out',
+  'Drag to preview every zone at one lead time and watch the alerts climb.':'Slide ’er over ta see every spot at da same time out, an’ watch da alerts climb, eh.',
+  'Back to entered lead times':'Back ta what ya put in',
+  // card fields
+  'Snow (in)':'Snow, how much (in)', 'Sleet (in)':'Sleet, dem little ice pellets (in)', 'Ice accretion (in)':'Ice buildup (in)',
+  'Sustained wind (mph)':'Steady wind (mph)', 'Gusts (mph)':'Big gusts (mph)',
+  'Lowest visibility (mi)':'How far ya can see, worst (mi)', 'Hours of blowing snow':'Hours o’ blowin’ snow',
+  'Low temp (°F)':'Coldest she gets (°F)', 'Lowest wind chill (°F)':'Wind chill, worst (°F)', 'Onset':'When she starts',
+  'Surface temp after (°F)':'Temp after she’s done (°F)', 'Peak rate (in/hr)':'Comin’ down fastest (in/hr)', 'Duration (h)':'How long she goes (h)',
+  'Next system arrives before melt-out':'Next one shows up before dis melts',
+  'Ice beneath snow':'Ice under da snow', 'Sleet beneath snow':'Sleet under da snow',
+  'Trees in leaf':'Leaves still on da trees', 'Snow is wet':'Heavy wet snow, da heart-attack kind',
+  'Regional grid emergency':'Power grid’s in trouble, whole region',
+  // onsets
+  'Other / not set':'Some udder time', 'During a commute':'Right when everybody’s drivin’ ta work',
+  'Friday PM or holiday':'Friday afternoon or a holiday', 'Overnight, clear by next business day':'Overnight, gone by mornin’',
+  // modifiers
+  'Onset during a commute':'Hits right durin’ da drive ta work',
+  'Sustained wind ≥ 25 mph':'Steady wind 25 mph or more',
+  'Blizzard: ≥ 35 mph, ≤ ¼ mi, 3 h+':'Real blizzard: 35 mph or more, can’t see ¼ mile, 3 hours or more',
+  'Gusts ≥ 50 mph with frozen precip':'Gusts 50 mph or more wit’ sumpin’ frozen comin’ down',
+  'Low ≤ 10°F':'Low of 10°F or colder', 'Low ≤ 0°F':'Low of 0°F or colder', 'Low ≤ −10°F':'Low of −10°F or colder, holy wah',
+  'Wind chill ≤ −25°F':'Wind chill −25°F or worse',
+  'Surface ≥ 34°F after the storm':'Warms up ta 34°F or better after',
+  'No melt-out before the next system':'Next one shows up before she melts',
+  'Rate ≥ 2″/hr':'Comin’ down 2″ an hour or more', 'Duration ≥ 36 h':'Goes 36 hours or more',
+  'Wind ≥ 25 mph with ≥ 0.25″ ice':'Wind 25 mph or more wit’ 0.25″ o’ ice or more',
+  'Ice ≥ 0.1″ or wet snow ≥ 3″ on trees in leaf':'Ice 0.1″ or more, or wet snow 3″ or more, on trees still in leaf',
+  'Regional grid emergency, low ≤ 10°F':'Power grid’s in trouble wit’ a low o’ 10°F or colder',
+  // alerts
+  'Outlook':'Keep an Eye Out', 'Statement':'Heads Up, Eh', 'Watch':'Watch Out Now', 'Advisory':'Gonna Be a Pain',
+  'Warning':'Batten Down Da Camp', 'Emergency':'Holy Wah, Stay Put', 'Unrated':'Nuttin’ Doin’', 'Cancelled':'Never Mind, Eh',
+  // severity words and domains
+  'Nuisance':'Just a Skiff', 'Disruptive':'Bit of a Hassle', 'Significant':'Now Yer Talkin’', 'Major':'Holy Wah',
+  'Crippling/Historic':'Stuck at Camp / Heikki Lunta Himself',
+  'Travel':'Gettin’ around', 'Infrastructure':'Power an’ pipes', 'Life safety':'Keepin’ folks safe', 'Duration':'How long she lasts',
+  // examples
+  '5.7″ of snow and a −12°F low. The cold, not the snow, makes it Major (S4).':
+    '5.7″ o’ snow an’ a −12°F low. It’s da cold, not da snow, dat makes ’er Holy Wah (S4).',
+  'Deep cold, wind, wind chill and a regional grid emergency take every domain to 5: sum 20, S5.':
+    'Real deep cold, wind, wind chill an’ da power grid in trouble push every one up ta 5: adds up ta 20, S5.',
+  'Watch → Advisory is an upgrade even though severity fell: Tulsa and McAlester drop from an S3 forecast to S2 between 3 days and 2 days out, and the alert still climbs because confidence rose. Fayetteville can\'t shout early: forecast S5 from the start, it\'s a Statement at 5 days and only reaches Emergency at 12 hours.':
+    'Watch Out Now → Gonna Be a Pain is a step up even dough it got less bad: Tulsa an’ McAlester drop from an S3 forecast ta S2 between 3 days an’ 2 days out, an’ da alert still climbs ’cause dey got surer. Fayetteville can’t holler early, eh: S5 from da get-go, it’s only a Heads Up at 5 days an’ don’t hit Holy Wah, Stay Put till 12 hours.',
+  'Cold, dry and cloudy. Peak wind 7 mph, low 23°F.':'Cold, dry an’ cloudy. Wind topped out at 7 mph, low o’ 23°F.',
+  '0.2″ of rain, 1:45–4:15 PM Fri. Peak wind 20 mph, low 44°F.':'0.2″ o’ rain, 1:45–4:15 Friday afternoon. Wind topped out at 20 mph, low o’ 44°F.',
+  '0.8″ of slush, 3:30–5 PM Fri. Peak wind 12 mph, low 31°F.':'0.8″ o’ slush, 3:30–5 Friday afternoon. Wind topped out at 12 mph, low o’ 31°F.',
+  '0.1″ of ice, 3:45–6:45 PM Fri. Peak wind 12 mph, low 35°F.':'0.1″ o’ ice, 3:45–6:45 Friday afternoon. Wind topped out at 12 mph, low o’ 35°F.',
+  '25″ of thundersnow, 11:15 AM Fri – 1:15 AM Sat. Gusts 60 mph, 973 mb, low 5°F after.':
+    '25″ o’ thundersnow, 11:15 Friday mornin’ – 1:15 Saturday mornin’. Gusts o’ 60 mph, 973 mb, low o’ 5°F after, holy wah.',
+};
+WWO.L = s => (WWO.lang === 'yooper' && Object.prototype.hasOwnProperty.call(WWO.YOOPER, s)) ? WWO.YOOPER[s] : s;
+WWO.T = (en, yp) => WWO.lang === 'yooper' ? yp : en;   // for sentences built around numbers
+WWO.VERSION = '1.0.0';
+WWO._applyChrome = function(){
+  const title = WWO.L('Winter Warning Office') + ' ' + WWO.VERSION;
+  document.title = title;
+  const h = document.getElementById('apptitle'); if (h) h.textContent = title;
+  const sub = document.getElementById('appsub'); if (sub) sub.textContent = WWO.L('rate a storm · show the working · watch the alert climb');
+  const b = document.getElementById('langToggle'); if (b) b.textContent = WWO.lang === 'yooper' ? '🗣️ English' : '🗣️ Yoopanese';
+};
+// Switch language, keeping whatever is typed on the card.
+WWO.setLang = function(lang){
+  WWO.lang = lang === 'yooper' ? 'yooper' : 'en';
+  try { localStorage.setItem('wwo.lang', WWO.lang); } catch(e){}
+  const card = document.getElementById('inputs'), keep = {};
+  card.querySelectorAll('input,select').forEach(el => { keep[el.id] = el.type === 'checkbox' ? el.checked : el.value; });
+  const editing = WWO._editing;
+  WWO._resetCard();
+  card.querySelectorAll('input,select').forEach(el => { if (el.id in keep){ if (el.type === 'checkbox') el.checked = keep[el.id]; else el.value = keep[el.id]; } });
+  if (editing !== null){ WWO._editing = editing; card.querySelector('#cAdd').textContent = WWO.L('Update zone'); card.querySelector('#cCancel').style.display = ''; }
+  document.getElementById('slider').innerHTML = '';
+  WWO._applyChrome(); WWO.render();
+};
+
 WWO.state = {zones: [], previewH: null};
 WWO._nextId = 1;
 WWO._editing = null;   // id of the zone being edited, or null
@@ -444,20 +539,20 @@ WWO.ONSETS = [['','Other / not set'],['commute','During a commute'],['friPm','Fr
 
 WWO.cardHTML = function(){
   const f = ([id, , label, kind]) => kind === 'chk'
-    ? `<label class="chk full"><input type="checkbox" id="${id}"> ${label}</label>`
+    ? `<label class="chk full"><input type="checkbox" id="${id}"> ${WWO.L(label)}</label>`
     : kind === 'onset'
-    ? `<label class="fld full">${label}<select id="${id}">${WWO.ONSETS.map(([v,l]) => `<option value="${v}">${l}</option>`).join('')}</select></label>`
-    : `<label class="fld">${label}<input type="text" inputmode="decimal" id="${id}"></label>`;
+    ? `<label class="fld full">${WWO.L(label)}<select id="${id}">${WWO.ONSETS.map(([v,l]) => `<option value="${v}">${WWO.L(l)}</option>`).join('')}</select></label>`
+    : `<label class="fld">${WWO.L(label)}<input type="text" inputmode="decimal" id="${id}"></label>`;
   return `<div class="card">
     <div class="grid2">
-      <label class="fld full">City<input id="cCity" list="cityList" autocomplete="off" placeholder="e.g. Tulsa, OK"></label>
+      <label class="fld full">${WWO.L('City')}<input id="cCity" list="cityList" autocomplete="off" placeholder="e.g. Tulsa, OK"></label>
       <datalist id="cityList">${WWO.CITIES.map(c => `<option value="${escH(c.n)}">`).join('')}</datalist>
       ${WWO.FIELDS.map(f).join('')}
-      <label class="fld">Probability of the impact (%)<input type="text" inputmode="decimal" id="cProb" placeholder="required"></label>
-      <label class="fld">Lead time (hours out)<input type="text" inputmode="decimal" id="cLead" placeholder="required, 0–168"></label>
+      <label class="fld">${WWO.L('Probability of the impact (%)')}<input type="text" inputmode="decimal" id="cProb" placeholder="${WWO.L('required')}"></label>
+      <label class="fld">${WWO.L('Lead time (hours out)')}<input type="text" inputmode="decimal" id="cLead" placeholder="${WWO.L('required, 0–168')}"></label>
     </div>
     <div class="err" id="cErr"></div>
-    <div class="btnrow"><button class="btn-primary" id="cAdd">Add zone</button><button id="cCancel" style="display:none">Cancel edit</button></div>
+    <div class="btnrow"><button class="btn-primary" id="cAdd">${WWO.L('Add zone')}</button><button id="cCancel" style="display:none">${WWO.L('Cancel edit')}</button></div>
   </div>`;
 };
 
@@ -468,7 +563,7 @@ WWO.readCard = function(root, opts){
   opts = opts || {};
   const q = id => root.querySelector('#' + id);
   const city = WWO.findCity(q('cCity').value);
-  if (!city) return {ok:false, error:'Pick a city from the list.'};
+  if (!city) return {ok:false, error: WWO.T('Pick a city from the list.', 'Pick a town off da list, eh.')};
   const storm = WWO.blankStorm();
   for (const [id, key, label, kind] of WWO.FIELDS){
     const el = q(id);
@@ -477,30 +572,33 @@ WWO.readCard = function(root, opts){
     const raw = el.value.trim();
     if (raw === ''){ storm[key] = null; continue; }
     const v = WWO._parseNum(raw);
-    if (!Number.isFinite(v)) return {ok:false, error: label + ' must be a number.'};
+    if (!Number.isFinite(v)) return {ok:false, error: WWO.L(label) + WWO.T(' must be a number.', ' gotta be a number, eh.')};
     if (['snow','sleet','ice','wind','gust','vis','blowHours','rate','duration'].includes(key) && v < 0)
-      return {ok:false, error: label + " can't be negative."};
+      return {ok:false, error: WWO.L(label) + WWO.T(" can't be negative.", ' can’t go below zero, eh.')};
     storm[key] = v;
   }
-  if (!opts.editing && !(storm.snow > 0 || storm.sleet > 0 || storm.ice > 0)) return {ok:false, error:'Enter at least one snow, sleet or ice amount.'};
+  if (!opts.editing && !(storm.snow > 0 || storm.sleet > 0 || storm.ice > 0)) return {ok:false, error: WWO.T('Enter at least one snow, sleet or ice amount.', 'Put in some snow, sleet or ice, eh. Can’t rate nuttin’.')};
   const num = id => { const r = q(id).value.trim(); return r === '' ? null : WWO._parseNum(r); };
   const prob = num('cProb'), leadH = num('cLead');
-  if (prob !== null && !Number.isFinite(prob)) return {ok:false, error:'Probability must be a number.'};
-  if (leadH !== null && !Number.isFinite(leadH)) return {ok:false, error:'Lead time must be a number.'};
-  if (prob === null || !Number.isFinite(prob) || prob < 0 || prob > 100) return {ok:false, error:'Probability is required, from 0 to 100%.'};
-  if (leadH === null || !Number.isFinite(leadH) || leadH < 0 || leadH > 168) return {ok:false, error:'Lead time is required, from 0 to 168 hours.'};
+  if (prob !== null && !Number.isFinite(prob)) return {ok:false, error: WWO.T('Probability must be a number.', 'Da chances gotta be a number, eh.')};
+  if (leadH !== null && !Number.isFinite(leadH)) return {ok:false, error: WWO.T('Lead time must be a number.', 'How far out gotta be a number, eh.')};
+  if (prob === null || !Number.isFinite(prob) || prob < 0 || prob > 100) return {ok:false, error: WWO.T('Probability is required, from 0 to 100%.', 'Need da chances, 0 ta 100%, eh.')};
+  if (leadH === null || !Number.isFinite(leadH) || leadH < 0 || leadH > 168) return {ok:false, error: WWO.T('Lead time is required, from 0 to 168 hours.', 'Need how far out, 0 ta 168 hours, eh.')};
   return {ok:true, zone:{city: city.n, storm, prob, leadH}};
 };
 
 WWO.displayAlert = (zone, alert) => (alert === 'Unrated' && zone.prevAlert && zone.prevAlert !== 'Unrated' && zone.prevAlert !== 'Cancelled') ? 'Cancelled' : alert;
-WWO.alertTitle = a => a === 'Unrated' ? 'No winter alert' : a === 'Cancelled' ? 'Winter alert cancelled' : 'Winter Storm ' + a;
-WWO.leadPhrase = h => h <= 0 ? 'now' : h < 48 ? Math.round(h) + (Math.round(h) === 1 ? ' hour out' : ' hours out') : (Math.round(h / 24 * 10) / 10) + ' days out';
+WWO.alertTitle = a => WWO.lang === 'yooper'
+  ? (a === 'Unrated' ? 'Nuttin’ doin’, no alert' : a === 'Cancelled' ? 'Never mind, eh, da alert’s off' : WWO.L(a))
+  : (a === 'Unrated' ? 'No winter alert' : a === 'Cancelled' ? 'Winter alert cancelled' : 'Winter Storm ' + a);
+WWO.leadPhrase = h => h <= 0 ? WWO.T('now', 'right now') : h < 48 ? Math.round(h) + (Math.round(h) === 1 ? ' hour out' : ' hours out') : (Math.round(h / 24 * 10) / 10) + ' days out';
 
 WWO._amounts = function(s){
   const p = [];
-  if (s.snow > 0) p.push(s.snow + '″ of snow');
-  if (s.sleet > 0) p.push(s.sleet + '″ of sleet');
-  if (s.ice > 0) p.push(s.ice + '″ of ice');
+  const of = WWO.T('″ of ', '″ o’ ');
+  if (s.snow > 0) p.push(s.snow + of + 'snow');
+  if (s.sleet > 0) p.push(s.sleet + of + 'sleet');
+  if (s.ice > 0) p.push(s.ice + of + 'ice');
   return p.join(', ');
 };
 WWO.DOMAIN_NAMES = {T:'Travel', I:'Infrastructure', L:'Life safety', D:'Duration'};
@@ -508,15 +606,22 @@ WWO.DOMAIN_NAMES = {T:'Travel', I:'Infrastructure', L:'Life safety', D:'Duration
 WWO.productText = function(zone, r){
   const shown = WWO.displayAlert(zone, r.alert);
   if (r.S > 0 && !(zone.prob > 0))
-    return `${WWO.alertTitle(shown)}, ${zone.city}. The chance of impact is now 0%, so there is nothing to alert on.`;
+    return `${WWO.alertTitle(shown)}, ${zone.city}. ` + WWO.T('The chance of impact is now 0%, so there is nothing to alert on.', 'Chances are down ta 0% now, so dere’s nuttin’ ta alert on, eh.');
   if (r.S === 0 || shown === 'Unrated' || shown === 'Cancelled')
-    return `${WWO.alertTitle(shown)}, ${zone.city}. No frozen precipitation in the forecast.`;
+    return `${WWO.alertTitle(shown)}, ${zone.city}. ` + WWO.T('No frozen precipitation in the forecast.', 'Nuttin’ frozen in da forecast, eh.');
   const d = r.sev.domains, top = Math.max(d.T, d.I, d.L, d.D);
-  const drivers = Object.keys(d).filter(k => d[k] === top).map(k => WWO.DOMAIN_NAMES[k]);
+  const drivers = Object.keys(d).filter(k => d[k] === top).map(k => WWO.L(WWO.DOMAIN_NAMES[k]));
+  const lead = WWO.leadPhrase(WWO.zoneLead(zone));
+  if (WWO.lang === 'yooper'){
+    const dt = drivers.length === 4 ? 'All of it’s gettin’ hit' : drivers.join(' an’ ') + (drivers.length > 1 ? ' are what’s gettin’ hit' : ' is what’s gettin’ hit');
+    const on = {commute:' right durin’ da drive ta work', friPm:' on a Friday afternoon', overnight:' overnight'}[zone.storm.onset] || '';
+    return `${WWO.alertTitle(shown)}, ${zone.city}. ${WWO.L(WWO.SEV_WORDS[r.S])} (S${r.S}), how sure: C${r.C}. `
+      + `${dt}: ${WWO._amounts(zone.storm)}${on}. Called ${lead}, eh.`;
+  }
   const driverText = drivers.length === 4 ? 'Every domain drives it' : drivers.join(' and ') + (drivers.length > 1 ? ' drive it' : ' drives it');
   const onset = {commute:' during a commute', friPm:' on a Friday afternoon', overnight:' overnight'}[zone.storm.onset] || '';
   return `${WWO.alertTitle(shown)}, ${zone.city}. ${WWO.SEV_WORDS[r.S]} impact (S${r.S}), confidence C${r.C}. `
-    + `${driverText}: ${WWO._amounts(zone.storm)}${onset}. Rated ${WWO.leadPhrase(WWO.zoneLead(zone))}.`;
+    + `${driverText}: ${WWO._amounts(zone.storm)}${onset}. Rated ${lead}.`;
 };
 
 // In preview mode every zone is rated at the slider's lead; otherwise at its own entered lead.
@@ -524,35 +629,36 @@ WWO.zoneLead = zone => WWO.state.previewH !== null ? WWO.state.previewH : zone.l
 WWO.rateZone = zone => WWO.rate(zone.storm, WWO.findCity(zone.city), zone.prob, WWO.zoneLead(zone));
 
 WWO.workingHTML = function(zone, r){
-  const sev = r.sev, keys = ['T','I','L','D'];
-  if (sev.S === 0) return `<div class="note">No snow, sleet or ice, so there's nothing to rate.</div>`;
+  const sev = r.sev, keys = ['T','I','L','D'], T = WWO.T, L = WWO.L;
+  if (sev.S === 0) return `<div class="note">${T('No snow, sleet or ice, so there\'s nothing to rate.', 'No snow, sleet or ice, so dere’s nuttin’ ta rate, eh.')}</div>`;
   const th = WWO.thresholds(WWO.findCity(zone.city));
-  const rows = [`<tr><th>Step</th>${keys.map(k => `<th>${WWO.DOMAIN_NAMES[k]}</th>`).join('')}</tr>`,
-    `<tr><td>Base: precipitation S${sev.level} (${WWO.SEV_WORDS[sev.level]})</td>${keys.map(k => `<td>${sev.base[k]}</td>`).join('')}</tr>`];
+  const rows = [`<tr><th>${T('Step', 'Step')}</th>${keys.map(k => `<th>${L(WWO.DOMAIN_NAMES[k])}</th>`).join('')}</tr>`,
+    `<tr><td>${T('Base: precipitation', 'Startin’ point: what’s comin’ down,')} S${sev.level} (${L(WWO.SEV_WORDS[sev.level])})</td>${keys.map(k => `<td>${sev.base[k]}</td>`).join('')}</tr>`];
   sev.fired.forEach(id => { const m = WWO.MODIFIERS.find(x => x.id === id);
-    rows.push(`<tr><td>#${id} ${escH(m.label)}</td>${keys.map(k => `<td>${m.fx[k] ? (m.fx[k] > 0 ? '+' : '') + m.fx[k] : ''}</td>`).join('')}</tr>`); });
-  rows.push(`<tr><td><b>Clamped 1–5</b></td>${keys.map(k => `<td><b>${sev.domains[k]}</b></td>`).join('')}</tr>`);
-  const mult = th.mult === 1 ? 'Tulsa reference lines' : `Tulsa lines × ${th.mult.toFixed(2)}`;
-  return `<div class="note">${escH(zone.city)} snow lines (${mult}): S2 ${th.snow[0]}″ · S3 ${th.snow[1]}″ · S4 ${th.snow[2]}″ · S5 ${th.snow[3]}″. Ice lines are the same everywhere.</div>
+    rows.push(`<tr><td>#${id} ${escH(L(m.label))}</td>${keys.map(k => `<td>${m.fx[k] ? (m.fx[k] > 0 ? '+' : '') + m.fx[k] : ''}</td>`).join('')}</tr>`); });
+  rows.push(`<tr><td><b>${T('Clamped 1–5', 'Kept between 1 an’ 5')}</b></td>${keys.map(k => `<td><b>${sev.domains[k]}</b></td>`).join('')}</tr>`);
+  const mult = th.mult === 1 ? T('Tulsa reference lines', 'Tulsa’s own lines') : T(`Tulsa lines × ${th.mult.toFixed(2)}`, `Tulsa’s lines × ${th.mult.toFixed(2)}`);
+  const capped = r.conf.capped && T(` (held down by ${r.conf.capped})`, ` (held back by ${r.conf.capped === 'lead time' ? 'how far out she is' : 'S1 toppin’ out at C3'})`);
+  return `<div class="note">${escH(zone.city)} ${T('snow lines', 'snow marks')} (${mult}): S2 ${th.snow[0]}″ · S3 ${th.snow[1]}″ · S4 ${th.snow[2]}″ · S5 ${th.snow[3]}″. ${T('Ice lines are the same everywhere.', 'Ice marks are da same all over.')}</div>
     <table class="work">${rows.join('')}</table>
-    <div>Sum ${sev.sum} → S${sev.mapped}${sev.floorLifted ? ` → <b>S${sev.S}</b> (floor rule: never more than one step below the highest domain)` : ''}. Severity <b>S${sev.S} ${WWO.SEV_WORDS[sev.S]}</b>.</div>
-    <div>${zone.prob}% at ${WWO.leadPhrase(WWO.zoneLead(zone))} → <b>C${r.C}</b>${r.conf.capped ? ` (held down by ${r.conf.capped})` : ''}.</div>
-    <div>${zone.prob > 0 ? `S${r.S} C${r.C} → <b>${r.alert}</b>, the highest rung whose S and C floors it clears.` : `A 0% chance of impact means <b>Unrated</b>, whatever the severity.`}</div>`;
+    <div>${T('Sum', 'Adds up ta')} ${sev.sum} → S${sev.mapped}${sev.floorLifted ? ` → <b>S${sev.S}</b> (${T('floor rule: never more than one step below the highest domain', 'floor rule: never more dan one step under da worst one')})` : ''}. ${T('Severity', 'How bad')} <b>S${sev.S} ${L(WWO.SEV_WORDS[sev.S])}</b>.</div>
+    <div>${zone.prob}% ${T('at', 'at')} ${WWO.leadPhrase(WWO.zoneLead(zone))} → <b>C${r.C}</b>${capped || ''}.</div>
+    <div>${zone.prob > 0 ? `S${r.S} C${r.C} → <b>${L(r.alert)}</b>${T(', the highest rung whose S and C floors it clears.', ', da highest rung she clears on bot’ S an’ C.')}` : T('A 0% chance of impact means <b>Unrated</b>, whatever the severity.', `A 0% chance means <b>${L('Unrated')}</b>, no matter how bad, eh.`)}</div>`;
 };
 
 WWO.zoneHTML = function(zone){
   const r = WWO.rateZone(zone), shown = WWO.displayAlert(zone, r.alert);
-  const summary = r.S === 0 ? 'No frozen precipitation' : `${WWO._amounts(zone.storm)} · ${zone.prob}% · ${WWO.leadPhrase(WWO.zoneLead(zone))}`;
+  const summary = r.S === 0 ? WWO.L('No frozen precipitation') : `${WWO._amounts(zone.storm)} · ${zone.prob}% · ${WWO.leadPhrase(WWO.zoneLead(zone))}`;
   return `<details class="zone" data-id="${zone.id}">
-    <summary><span class="chip a-${shown}">${shown}</span><span class="city">${escH(zone.city)}</span>
+    <summary><span class="chip a-${shown}">${WWO.L(shown)}</span><span class="city">${escH(zone.city)}</span>
       <span class="sc">S${r.S} C${r.C}</span>
-      <span style="margin-left:auto;display:flex;gap:6px"><button data-act="edit">Edit</button><button data-act="remove">Remove</button></span>
+      <span style="margin-left:auto;display:flex;gap:6px"><button data-act="edit">${WWO.L('Edit')}</button><button data-act="remove">${WWO.L('Remove')}</button></span>
       <span class="line">${escH(summary)}</span>
       ${WWO.stripHTML(zone)}
     </summary>
     <div class="body">
       <div class="product">${escH(WWO.productText(zone, r))}</div>
-      ${zone.observed ? `<div class="note">What actually happened: ${escH(zone.observed)}</div>` : ''}
+      ${zone.observed ? `<div class="note">${WWO.T('What actually happened:', 'What really come down:')} ${escH(WWO.L(zone.observed))}</div>` : ''}
       ${WWO.workingHTML(zone, r)}
     </div>
   </details>`;
@@ -562,10 +668,10 @@ WWO.render = function(){
   const z = document.getElementById('zones'); if (!z) return;
   const open = new Set([...z.querySelectorAll('details[open]')].map(d => d.dataset.id));
   const ex = WWO.EXAMPLES.map(e => `<button data-ex="${e.id}">${escH(e.title)}</button>`).join('');
-  z.innerHTML = `<h2 class="sec">Examples</h2><div class="btnrow" style="margin-top:0">${ex}<button data-act="clear">Clear all</button></div>
-    ${WWO._note ? `<div class="note">${escH(WWO._note)}</div>` : ''}
-    <h2 class="sec">Zones</h2>
-    ${WWO.state.zones.length ? WWO.state.zones.map(WWO.zoneHTML).join('') : '<div class="empty">Add a city on the left, or load an example.</div>'}`;
+  z.innerHTML = `<h2 class="sec">${WWO.L('Examples')}</h2><div class="btnrow" style="margin-top:0">${ex}<button data-act="clear">${WWO.L('Clear all')}</button></div>
+    ${WWO._note ? `<div class="note">${escH(WWO.L(WWO._note))}</div>` : ''}
+    <h2 class="sec">${WWO.L('Zones')}</h2>
+    ${WWO.state.zones.length ? WWO.state.zones.map(WWO.zoneHTML).join('') : `<div class="empty">${WWO.L('Add a city on the left, or load an example.')}</div>`}`;
   open.forEach(id => { const d = z.querySelector(`details[data-id="${id}"]`); if (d) d.open = true; });
 };
 
@@ -607,11 +713,11 @@ WWO._fillCard = function(zone){
   WWO.FIELDS.forEach(([id, key, , kind]) => { const el = card.querySelector('#' + id), v = zone.storm[key];
     if (kind === 'chk') el.checked = !!v; else el.value = (v === null || v === undefined) ? '' : v; });
   card.querySelector('#cProb').value = zone.prob; card.querySelector('#cLead').value = zone.leadH;
-  card.querySelector('#cAdd').textContent = 'Update zone'; card.querySelector('#cCancel').style.display = '';
+  card.querySelector('#cAdd').textContent = WWO.L('Update zone'); card.querySelector('#cCancel').style.display = '';
 };
 WWO._resetCard = function(){
   const card = document.getElementById('inputs');
-  card.innerHTML = `<h2 class="sec" style="margin-top:0">Rate a zone</h2>` + WWO.cardHTML();
+  card.innerHTML = `<h2 class="sec" style="margin-top:0">${WWO.L('Rate a zone')}</h2>` + WWO.cardHTML();
   WWO._editing = null;
 };
 
@@ -636,6 +742,8 @@ WWO.init = function(){
     if (b.dataset.act === 'remove'){ WWO.removeZone(id); WWO.render(); }
     if (b.dataset.act === 'edit'){ WWO._editing = id; WWO._fillCard(WWO.state.zones.find(z => z.id === id)); }
   });
+  document.getElementById('langToggle').addEventListener('click', () => WWO.setLang(WWO.lang === 'yooper' ? 'en' : 'yooper'));
+  WWO._applyChrome();
   WWO.render();
 };
 if (!/(\?|&)selftest\b/.test(location.search)) document.addEventListener('DOMContentLoaded', WWO.init);
@@ -655,14 +763,14 @@ WWO.stripHTML = function(zone){
   const cells = WWO.strip(zone).map(x => {
     const mark = x.leadH === markH ? ' style="outline:2px solid #e2e8f0;outline-offset:1px"' : '';
     const label = x.leadH >= 48 ? (x.leadH / 24) + 'd' : x.leadH + 'h';
-    return `<span title="${x.alert} at ${label}" class="cell"><span class="chip a-${x.alert} mini"${mark}></span><span class="lbl">${label}</span></span>`;
+    return `<span title="${WWO.L(x.alert)} @ ${label}" class="cell"><span class="chip a-${x.alert} mini"${mark}></span><span class="lbl">${label}</span></span>`;
   }).join('');
   return `<span class="strip">${cells}</span>`;
 };
 
 WWO.sliderHTML = function(){
   return `<div class="card" style="margin-bottom:12px">
-    <div style="display:flex;justify-content:space-between;font-size:12px;color:var(--ink2)"><span>7 days out</span><span>Lead time</span><span>6 hours out</span></div>
+    <div style="display:flex;justify-content:space-between;font-size:12px;color:var(--ink2)"><span>${WWO.L('7 days out')}</span><span>${WWO.L('Lead time')}</span><span>${WWO.L('6 hours out')}</span></div>
     <input id="leadSlider" type="range" min="6" max="168" step="6" value="6" style="width:100%">
     <div id="sliderBanner"></div>
   </div>`;
@@ -670,8 +778,8 @@ WWO.sliderHTML = function(){
 WWO.bannerHTML = function(){
   const p = WWO.state.previewH;
   return p === null
-    ? `<div class="note" style="margin:4px 0 0">Drag to preview every zone at one lead time and watch the alerts climb.</div>`
-    : `<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:4px"><b>Previewing all zones at ${WWO.leadPhrase(p)}</b><button id="leadBack">Back to entered lead times</button></div>`;
+    ? `<div class="note" style="margin:4px 0 0">${WWO.L('Drag to preview every zone at one lead time and watch the alerts climb.')}</div>`
+    : `<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:4px"><b>${WWO.T('Previewing all zones at', 'Lookin’ at every spot')} ${WWO.leadPhrase(p)}</b><button id="leadBack">${WWO.L('Back to entered lead times')}</button></div>`;
 };
 // The slider input is built once and never replaced, so a drag in progress is never cut off.
 // Only its value (when not being dragged) and the banner below it are updated.
@@ -889,6 +997,45 @@ window.__wwoTests.push((t) => {
   WWO._editing = 902; WWO.commitCard({city:'Enid, OK', storm:WWO.blankStorm(), prob:0, leadH:48});
   t('fix4: re-saving a cancelled zone stays Cancelled', WWO.currentAlert(WWO.state.zones[0]) === 'Cancelled');
   WWO.state = JSON.parse(saved); WWO._nextId = savedNext; WWO._editing = null;
+});
+// Yoopanese toggle
+window.__wwoTests.push((t) => {
+  t('self-test runs in English', WWO.lang === 'en');
+  const has = k => Object.prototype.hasOwnProperty.call(WWO.YOOPER, k) && WWO.YOOPER[k] !== k;
+  const need = [...WWO.FIELDS.map(f => f[2]), ...WWO.ONSETS.map(o => o[1]), ...WWO.MODIFIERS.map(m => m.label),
+    ...WWO.LADDER.map(r => r.name), 'Unrated', 'Cancelled', ...WWO.SEV_WORDS.slice(1), ...Object.values(WWO.DOMAIN_NAMES),
+    ...WWO.EXAMPLES.map(e => e.note), ...WWO.EXAMPLES.flatMap(e => e.zones.map(z => z.observed).filter(Boolean))];
+  const missing = need.filter(k => !has(k));
+  t('every label, alert, word and example has a Yooper version (' + missing.length + ' missing)', missing.length === 0);
+  if (missing.length) console.warn('Yooper missing:', missing);
+  const nums = s => (s.match(/\d+(?:\.\d+)?/g) || []).join('|');
+  t('Yooper versions keep every number', need.filter(has).every(k => nums(WWO.YOOPER[k]) === nums(k)));
+  // Render the whole page in Yooper and look for English left behind.
+  const saved = JSON.stringify(WWO.state), savedNext = WWO._nextId;
+  WWO.lang = 'yooper';
+  try {
+    WWO.loadExample('dec2026'); WWO.state.previewH = 72;
+    document.getElementById('slider').innerHTML = ''; WWO.render(); WWO._resetCard(); WWO._applyChrome();
+    document.querySelectorAll('#zones details').forEach(d => d.open = true);
+    const text = document.getElementById('inputs').textContent + ' ' + document.getElementById('zones').textContent + ' '
+      + document.getElementById('slider').textContent + ' ' + document.querySelector('header').textContent;
+    const english = ['Rate a zone','Snow (in)','Probability of the impact','Add zone','Examples','Zones','Clear all','Remove',
+      'Winter Storm','No frozen precipitation','What actually happened','snow lines','Clamped','Severity','the highest rung',
+      'Previewing all zones','Back to entered lead times','Lead time','rate a storm','Disruptive impact','confidence C'];
+    const left = english.filter(s => text.includes(s));
+    t('nothing English left on the Yooper page (' + left.join(', ') + ')', left.length === 0);
+    t('Yooper title', document.getElementById('apptitle').textContent.includes('Eh'));
+    t('toggle offers English', /English/.test(document.getElementById('langToggle').textContent));
+    const z = {city:'Tulsa, OK', storm:{...WWO.blankStorm(), snow:7.2, onset:'commute'}, prob:80, leadH:24};
+    const p = WWO.productText(z, WWO.rate(z.storm, WWO.findCity(z.city), 80, 24));
+    t('Yooper product text keeps city and numbers, and says eh', p.includes('Tulsa, OK') && p.includes('7.2') && /\beh\b/.test(p));
+    const box = document.createElement('div'); box.innerHTML = WWO.cardHTML();
+    t('Yooper errors', /da list/.test(WWO.readCard(box).error));
+  } finally {
+    WWO.lang = 'en'; WWO.state = JSON.parse(saved); WWO._nextId = savedNext;
+    document.getElementById('slider').innerHTML = ''; WWO.render(); WWO._resetCard(); WWO._applyChrome();
+  }
+  t('back to English afterwards', document.getElementById('apptitle').textContent === 'Winter Warning Office 1.0.0');
 });
 /*@@TESTS*/
 
