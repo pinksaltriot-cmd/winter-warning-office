@@ -447,21 +447,25 @@ WWO.cardHTML = function(){
     ? `<label class="chk full"><input type="checkbox" id="${id}"> ${label}</label>`
     : kind === 'onset'
     ? `<label class="fld full">${label}<select id="${id}">${WWO.ONSETS.map(([v,l]) => `<option value="${v}">${l}</option>`).join('')}</select></label>`
-    : `<label class="fld">${label}<input type="number" step="any" id="${id}"></label>`;
+    : `<label class="fld">${label}<input type="text" inputmode="decimal" id="${id}"></label>`;
   return `<div class="card">
     <div class="grid2">
       <label class="fld full">City<input id="cCity" list="cityList" autocomplete="off" placeholder="e.g. Tulsa, OK"></label>
       <datalist id="cityList">${WWO.CITIES.map(c => `<option value="${escH(c.n)}">`).join('')}</datalist>
       ${WWO.FIELDS.map(f).join('')}
-      <label class="fld">Probability of the impact (%)<input type="number" step="any" id="cProb" placeholder="required"></label>
-      <label class="fld">Lead time (hours out)<input type="number" step="any" id="cLead" placeholder="required, 0–168"></label>
+      <label class="fld">Probability of the impact (%)<input type="text" inputmode="decimal" id="cProb" placeholder="required"></label>
+      <label class="fld">Lead time (hours out)<input type="text" inputmode="decimal" id="cLead" placeholder="required, 0–168"></label>
     </div>
     <div class="err" id="cErr"></div>
     <div class="btnrow"><button class="btn-primary" id="cAdd">Add zone</button><button id="cCancel" style="display:none">Cancel edit</button></div>
   </div>`;
 };
 
-WWO.readCard = function(root){
+// opts.editing: an existing zone may be edited down to no frozen precipitation (a cancellation).
+// Number fields are text so bad input is visible; the page's own minus sign (−) is accepted.
+WWO._parseNum = raw => Number(String(raw).trim().replace(/\u2212/g, '-'));
+WWO.readCard = function(root, opts){
+  opts = opts || {};
   const q = id => root.querySelector('#' + id);
   const city = WWO.findCity(q('cCity').value);
   if (!city) return {ok:false, error:'Pick a city from the list.'};
@@ -472,15 +476,17 @@ WWO.readCard = function(root){
     if (kind === 'onset'){ storm[key] = el.value || null; continue; }
     const raw = el.value.trim();
     if (raw === ''){ storm[key] = null; continue; }
-    const v = Number(raw);
+    const v = WWO._parseNum(raw);
     if (!Number.isFinite(v)) return {ok:false, error: label + ' must be a number.'};
     if (['snow','sleet','ice','wind','gust','vis','blowHours','rate','duration'].includes(key) && v < 0)
       return {ok:false, error: label + " can't be negative."};
     storm[key] = v;
   }
-  if (!(storm.snow > 0 || storm.sleet > 0 || storm.ice > 0)) return {ok:false, error:'Enter at least one snow, sleet or ice amount.'};
-  const num = id => { const r = q(id).value.trim(); return r === '' ? null : Number(r); };
+  if (!opts.editing && !(storm.snow > 0 || storm.sleet > 0 || storm.ice > 0)) return {ok:false, error:'Enter at least one snow, sleet or ice amount.'};
+  const num = id => { const r = q(id).value.trim(); return r === '' ? null : WWO._parseNum(r); };
   const prob = num('cProb'), leadH = num('cLead');
+  if (prob !== null && !Number.isFinite(prob)) return {ok:false, error:'Probability must be a number.'};
+  if (leadH !== null && !Number.isFinite(leadH)) return {ok:false, error:'Lead time must be a number.'};
   if (prob === null || !Number.isFinite(prob) || prob < 0 || prob > 100) return {ok:false, error:'Probability is required, from 0 to 100%.'};
   if (leadH === null || !Number.isFinite(leadH) || leadH < 0 || leadH > 168) return {ok:false, error:'Lead time is required, from 0 to 168 hours.'};
   return {ok:true, zone:{city: city.n, storm, prob, leadH}};
@@ -501,6 +507,8 @@ WWO.DOMAIN_NAMES = {T:'Travel', I:'Infrastructure', L:'Life safety', D:'Duration
 
 WWO.productText = function(zone, r){
   const shown = WWO.displayAlert(zone, r.alert);
+  if (r.S > 0 && !(zone.prob > 0))
+    return `${WWO.alertTitle(shown)}, ${zone.city}. The chance of impact is now 0%, so there is nothing to alert on.`;
   if (r.S === 0 || shown === 'Unrated' || shown === 'Cancelled')
     return `${WWO.alertTitle(shown)}, ${zone.city}. No frozen precipitation in the forecast.`;
   const d = r.sev.domains, top = Math.max(d.T, d.I, d.L, d.D);
@@ -529,7 +537,7 @@ WWO.workingHTML = function(zone, r){
     <table class="work">${rows.join('')}</table>
     <div>Sum ${sev.sum} → S${sev.mapped}${sev.floorLifted ? ` → <b>S${sev.S}</b> (floor rule: never more than one step below the highest domain)` : ''}. Severity <b>S${sev.S} ${WWO.SEV_WORDS[sev.S]}</b>.</div>
     <div>${zone.prob}% at ${WWO.leadPhrase(WWO.zoneLead(zone))} → <b>C${r.C}</b>${r.conf.capped ? ` (held down by ${r.conf.capped})` : ''}.</div>
-    <div>S${r.S} C${r.C} → <b>${r.alert}</b>, the highest rung whose S and C floors it clears.</div>`;
+    <div>${zone.prob > 0 ? `S${r.S} C${r.C} → <b>${r.alert}</b>, the highest rung whose S and C floors it clears.` : `A 0% chance of impact means <b>Unrated</b>, whatever the severity.`}</div>`;
 };
 
 WWO.zoneHTML = function(zone){
@@ -569,6 +577,28 @@ WWO.loadExample = function(id){
     return {id: WWO._nextId++, city: z.city, storm: {...last.storm}, prob: last.prob, leadH: last.leadH, prevAlert, observed: z.observed};
   });
   WWO._note = ex.note;
+  WWO._endEdit();
+};
+
+// Edits end whenever the zone being edited might be gone.
+WWO._endEdit = function(){
+  if (WWO._editing === null) return;
+  WWO._editing = null;
+  const c = document.getElementById('inputs'); if (c && c.querySelector('#cAdd')) WWO._resetCard();
+};
+WWO.removeZone = function(id){ WWO.state.zones = WWO.state.zones.filter(z => z.id !== id); if (WWO._editing === id) WWO._endEdit(); };
+WWO.clearZones = function(){ WWO.state.zones = []; WWO._note = ''; WWO._endEdit(); };
+// Save the card: update the zone being edited (if it still exists), otherwise add a new one.
+WWO.commitCard = function(zone){
+  const z = WWO._editing !== null ? WWO.state.zones.find(x => x.id === WWO._editing) : null;
+  if (z){
+    const was = WWO.displayAlert(z, WWO.rate(z.storm, WWO.findCity(z.city), z.prob, z.leadH).alert);   // at its entered lead, not the preview
+    if (was !== 'Cancelled') z.prevAlert = was;   // a cancelled zone remembers the alert it was cancelled from
+    Object.assign(z, zone); delete z.observed;
+  } else {
+    WWO.state.zones.push({id: WWO._nextId++, prevAlert: null, ...zone});
+  }
+  WWO._editing = null;
 };
 
 WWO._fillCard = function(zone){
@@ -591,25 +621,19 @@ WWO.init = function(){
   card.addEventListener('click', e => {
     if (e.target.id === 'cCancel'){ WWO._resetCard(); return; }
     if (e.target.id !== 'cAdd') return;
-    const res = WWO.readCard(card);
+    const res = WWO.readCard(card, {editing: WWO._editing !== null && WWO.state.zones.some(z => z.id === WWO._editing)});
     if (!res.ok){ card.querySelector('#cErr').textContent = res.error; return; }
-    if (WWO._editing !== null){
-      const z = WWO.state.zones.find(x => x.id === WWO._editing);
-      z.prevAlert = WWO.displayAlert(z, WWO.rateZone(z).alert);
-      Object.assign(z, res.zone); delete z.observed;
-    } else {
-      WWO.state.zones.push({id: WWO._nextId++, prevAlert: null, ...res.zone});
-    }
+    WWO.commitCard(res.zone);
     WWO._resetCard(); WWO.render();
   });
   document.getElementById('zones').addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return;
     if (b.dataset.ex){ WWO.loadExample(b.dataset.ex); WWO.render(); return; }
-    if (b.dataset.act === 'clear'){ WWO.state.zones = []; WWO._note = ''; WWO.render(); return; }
+    if (b.dataset.act === 'clear'){ WWO.clearZones(); WWO.render(); return; }
     const d = b.closest('details'); if (!d) return;
     e.preventDefault();
     const id = Number(d.dataset.id);
-    if (b.dataset.act === 'remove'){ WWO.state.zones = WWO.state.zones.filter(z => z.id !== id); WWO.render(); }
+    if (b.dataset.act === 'remove'){ WWO.removeZone(id); WWO.render(); }
     if (b.dataset.act === 'edit'){ WWO._editing = id; WWO._fillCard(WWO.state.zones.find(z => z.id === id)); }
   });
   WWO.render();
@@ -625,8 +649,11 @@ WWO.setPreview = function(h){ WWO.state.previewH = (h === null || h === undefine
 
 WWO.stripHTML = function(zone){
   const p = WWO.state.previewH;
+  // Mark the nearest cell at or above the slider's lead: confidence only changes at the cap
+  // boundaries (12/48/72/120 h), which are all strip cells, so that cell shows the slider's alert.
+  const markH = p === null ? null : Math.min(...WWO.STRIP_LEADS.filter(h => h >= p));
   const cells = WWO.strip(zone).map(x => {
-    const mark = p !== null && Math.abs(p - x.leadH) < 6 ? ' style="outline:2px solid #e2e8f0;outline-offset:1px"' : '';
+    const mark = x.leadH === markH ? ' style="outline:2px solid #e2e8f0;outline-offset:1px"' : '';
     const label = x.leadH >= 48 ? (x.leadH / 24) + 'd' : x.leadH + 'h';
     return `<span title="${x.alert} at ${label}" class="cell"><span class="chip a-${x.alert} mini"${mark}></span><span class="lbl">${label}</span></span>`;
   }).join('');
@@ -634,24 +661,26 @@ WWO.stripHTML = function(zone){
 };
 
 WWO.sliderHTML = function(){
-  const p = WWO.state.previewH, v = p === null ? 6 : 174 - p;   // left end = 168 h, right end = 6 h
   return `<div class="card" style="margin-bottom:12px">
     <div style="display:flex;justify-content:space-between;font-size:12px;color:var(--ink2)"><span>7 days out</span><span>Lead time</span><span>6 hours out</span></div>
-    <input id="leadSlider" type="range" min="6" max="168" step="6" value="${v}" style="width:100%">
-    ${p === null
-      ? `<div class="note" style="margin:4px 0 0">Drag to preview every zone at one lead time and watch the alerts climb.</div>`
-      : `<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:4px"><b>Previewing all zones at ${WWO.leadPhrase(p)}</b><button id="leadBack">Back to entered lead times</button></div>`}
+    <input id="leadSlider" type="range" min="6" max="168" step="6" value="6" style="width:100%">
+    <div id="sliderBanner"></div>
   </div>`;
 };
+WWO.bannerHTML = function(){
+  const p = WWO.state.previewH;
+  return p === null
+    ? `<div class="note" style="margin:4px 0 0">Drag to preview every zone at one lead time and watch the alerts climb.</div>`
+    : `<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:4px"><b>Previewing all zones at ${WWO.leadPhrase(p)}</b><button id="leadBack">Back to entered lead times</button></div>`;
+};
+// The slider input is built once and never replaced, so a drag in progress is never cut off.
+// Only its value (when not being dragged) and the banner below it are updated.
 WWO._renderSlider = function(){
   const el = document.getElementById('slider'); if (!el) return;
-  const focused = document.activeElement && document.activeElement.id === 'leadSlider';
-  if (focused){   // don't rebuild the slider under the user's finger; just update the banner
-    const b = el.querySelector('b'); if (b && WWO.state.previewH !== null) b.textContent = 'Previewing all zones at ' + WWO.leadPhrase(WWO.state.previewH);
-    else if (!b) el.innerHTML = WWO.sliderHTML();
-    return;
-  }
-  el.innerHTML = WWO.sliderHTML();
+  if (!el.querySelector('#leadSlider')) el.innerHTML = WWO.sliderHTML();
+  const sl = el.querySelector('#leadSlider'), p = WWO.state.previewH;
+  if (document.activeElement !== sl) sl.value = p === null ? 6 : 174 - p;   // left end = 168 h, right end = 6 h
+  el.querySelector('#sliderBanner').innerHTML = WWO.bannerHTML();
 };
 (function(){
   const base = WWO.render;
@@ -806,6 +835,60 @@ window.__wwoTests.push((t) => {
   WWO.setPreview(null);
   t('exit preview restores entered lead', WWO.currentAlert(WWO.state.zones[0]) === 'Emergency');
   WWO.state = JSON.parse(saved);
+});
+// Final-review fixes
+window.__wwoTests.push((t) => {
+  const saved = JSON.stringify(WWO.state), savedNext = WWO._nextId;
+  const fayStorm = {...WWO.blankStorm(), snow:25, gust:60, low:5, rate:2};
+  WWO.state.zones = [{id:901, city:'Fayetteville, AR', storm:fayStorm, prob:95, leadH:12, prevAlert:null}];
+  WWO.state.previewH = null; WWO.render();
+  // 1. slider is never replaced by a drag
+  const a = document.getElementById('leadSlider');
+  a.value = 174 - 120; a.dispatchEvent(new Event('input', {bubbles:true}));
+  const b = document.getElementById('leadSlider');
+  t('fix1: slider element survives the first drag', a === b && WWO.state.previewH === 120);
+  b.value = 174 - 72; b.dispatchEvent(new Event('input', {bubbles:true}));
+  t('fix1: slider survives later drags too', document.getElementById('leadSlider') === a && WWO.state.previewH === 72);
+  // 2. strip always marks one cell: the nearest at or above the slider's lead
+  const marked = h => { WWO.state.previewH = h; const box = document.createElement('div');
+    box.innerHTML = WWO.stripHTML(WWO.state.zones[0]); return [...box.querySelectorAll('.mini')].map((m,i) => m.hasAttribute('style') ? WWO.STRIP_LEADS[i] : null).filter(x => x !== null); };
+  t('fix2: every slider position marks exactly one cell', [...Array(28)].map((_, i) => 6 + 6 * i).every(h => marked(h).length === 1));
+  t('fix2: 90 h marks the 96 h cell (same alert)', marked(90)[0] === 96);
+  t('fix2: 6 h and 168 h mark their own cells', marked(6)[0] === 6 && marked(168)[0] === 168);
+  WWO.state.previewH = null;
+  // 3. a stale edit never throws, and losing the zone ends the edit
+  WWO._editing = 999;
+  let threw = false; try { WWO.commitCard({city:'Tulsa, OK', storm:{...WWO.blankStorm(), snow:2}, prob:50, leadH:24}); } catch(e){ threw = true; }
+  t('fix3: update with a vanished zone adds instead of throwing', !threw && WWO.state.zones.length === 2 && WWO._editing === null);
+  WWO._editing = 901; WWO.removeZone(901);
+  t('fix3: removing the edited zone ends the edit', WWO._editing === null);
+  WWO._editing = 5; WWO.loadExample('feb2011');
+  t('fix3: loading an example ends the edit', WWO._editing === null);
+  WWO._editing = 5; WWO.clearZones();
+  t('fix3: clear all ends the edit', WWO._editing === null && WWO.state.zones.length === 0);
+  // 4. editing may take a zone to no frozen precip (a cancellation); adding still may not
+  const box = document.createElement('div'); box.innerHTML = WWO.cardHTML();
+  const set = (id, v) => { box.querySelector('#' + id).value = v; };
+  set('cCity','Enid, OK'); set('cProb','40'); set('cLead','48');
+  t('fix4: new zone still needs precip', !WWO.readCard(box).ok);
+  t('fix4: edited zone may have none', WWO.readCard(box, {editing:true}).ok);
+  // 5. bad number text is an error, not blank; the page's own minus sign works
+  set('cSnow','5.7'); set('cLow','−12');
+  t('fix5: Unicode minus reads as negative', WWO.readCard(box).ok && WWO.readCard(box).zone.storm.low === -12);
+  set('cLow','1-');
+  t('fix5: bad text is an error', !WWO.readCard(box).ok && /number/.test(WWO.readCard(box).error));
+  set('cLow',''); set('cProb','abc');
+  t('fix5: bad probability says number, not required', /number/.test(WWO.readCard(box).error));
+  // 6. a 0% cancellation explains itself truthfully
+  const z0 = {city:'Tulsa, OK', storm:{...WWO.blankStorm(), snow:4}, prob:0, leadH:24, prevAlert:'Watch'};
+  const r0 = WWO.rate(z0.storm, WWO.findCity(z0.city), 0, 24);
+  t('fix6: product text blames the 0% probability', /0%/.test(WWO.productText(z0, r0)) && !/No frozen/.test(WWO.productText(z0, r0)));
+  t('fix6: working blames the 0% probability', /0%/.test(WWO.workingHTML(z0, r0)) && !/highest rung/.test(WWO.workingHTML(z0, r0)));
+  // re-saving a cancelled zone keeps it Cancelled
+  WWO.state.zones = [{id:902, city:'Enid, OK', storm:WWO.blankStorm(), prob:0, leadH:48, prevAlert:'Outlook'}];
+  WWO._editing = 902; WWO.commitCard({city:'Enid, OK', storm:WWO.blankStorm(), prob:0, leadH:48});
+  t('fix4: re-saving a cancelled zone stays Cancelled', WWO.currentAlert(WWO.state.zones[0]) === 'Cancelled');
+  WWO.state = JSON.parse(saved); WWO._nextId = savedNext; WWO._editing = null;
 });
 /*@@TESTS*/
 
