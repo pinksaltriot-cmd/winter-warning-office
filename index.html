@@ -24,6 +24,33 @@
   .selftest{max-width:760px;margin:0 auto;padding:20px;font-family:ui-monospace,Menlo,monospace}
   .selftest .pass{color:#4ade80}.selftest .fail{color:#f87171}
   .selftest .sum{font-size:18px;font-weight:700;margin-bottom:12px}
+  .card{background:var(--panel);border:1px solid var(--edge);border-radius:8px;padding:12px}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px 10px}
+  .fld{display:flex;flex-direction:column;gap:3px;font-size:12px;color:var(--ink2);min-width:0}
+  .fld input,.fld select{font:inherit;font-size:13px;background:var(--panel2);color:var(--ink);border:1px solid var(--edge);border-radius:5px;padding:5px 6px;width:100%}
+  .chk{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--ink2)}
+  .full{grid-column:1 / -1}
+  .err{color:#f87171;font-size:12px;min-height:16px;margin-top:6px}
+  .btnrow{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+  .btn-primary{background:var(--accent);color:#04121f;border-color:var(--accent);font-weight:600}
+  .zone{background:var(--panel);border:1px solid var(--edge);border-radius:8px;margin-bottom:10px}
+  .zone summary{list-style:none;cursor:pointer;padding:10px 12px;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+  .zone summary::-webkit-details-marker{display:none}
+  .zone .city{font-weight:600;color:#e2e8f0}
+  .zone .sc{color:var(--ink2);font-size:12px}
+  .zone .line{color:var(--ink2);font-size:12px;flex-basis:100%}
+  .zone .body{padding:0 12px 12px;font-size:13px}
+  .chip{display:inline-block;padding:2px 9px;border-radius:999px;font-size:12px;font-weight:700;color:#04121f;white-space:nowrap}
+  .a-Unrated,.a-Cancelled{background:#334155;color:#cbd5e1}
+  .a-Outlook{background:#7dd3fc}.a-Statement{background:#a5b4fc}.a-Watch{background:#fbbf24}
+  .a-Advisory{background:#c084fc}.a-Warning{background:#f87171}.a-Emergency{background:#e11d48;color:#fff}
+  table.work{border-collapse:collapse;margin:8px 0;font-size:12px}
+  table.work td,table.work th{border:1px solid var(--edge);padding:3px 7px;text-align:center}
+  table.work td:first-child,table.work th:first-child{text-align:left}
+  .product{background:var(--panel2);border-left:3px solid var(--accent);padding:8px 10px;margin:8px 0;border-radius:4px}
+  .note{color:var(--ink2);font-size:12px;margin:8px 0}
+  .empty{color:var(--ink2);padding:24px 0;text-align:center}
+  @media (max-width:860px){ table.work{display:block;overflow-x:auto} }
   /*@@STYLES*/
 </style>
 </head>
@@ -392,6 +419,198 @@ WWO.rate = function(storm, city, prob, leadH){
 /*@@EXAMPLES*/
 
 /* ================= UI ================= */
+WWO.state = {zones: [], previewH: null};
+WWO._nextId = 1;
+WWO._editing = null;   // id of the zone being edited, or null
+const escH = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+// Card fields: [id, storm key, label, kind]. kind: num | chk | onset.
+WWO.FIELDS = [
+  ['cSnow','snow','Snow (in)','num'], ['cSleet','sleet','Sleet (in)','num'], ['cIce','ice','Ice accretion (in)','num'],
+  ['cWind','wind','Sustained wind (mph)','num'], ['cGust','gust','Gusts (mph)','num'],
+  ['cVis','vis','Lowest visibility (mi)','num'], ['cBlowH','blowHours','Hours of blowing snow','num'],
+  ['cLow','low','Low temp (°F)','num'], ['cChill','chill','Lowest wind chill (°F)','num'],
+  ['cOnset','onset','Onset','onset'],
+  ['cAfter','afterTemp','Surface temp after (°F)','num'], ['cRate','rate','Peak rate (in/hr)','num'], ['cDur','duration','Duration (h)','num'],
+  ['cNoMelt','noMeltOut','Next system arrives before melt-out','chk'], ['cIceUnder','iceUnder','Ice beneath snow','chk'],
+  ['cSleetUnder','sleetUnder','Sleet beneath snow','chk'], ['cLeaf','leaf','Trees in leaf','chk'],
+  ['cWet','wetSnow','Snow is wet','chk'], ['cGrid','grid','Regional grid emergency','chk'],
+];
+WWO.ONSETS = [['','Other / not set'],['commute','During a commute'],['friPm','Friday PM or holiday'],['overnight','Overnight, clear by next business day']];
+
+WWO.cardHTML = function(){
+  const f = ([id, , label, kind]) => kind === 'chk'
+    ? `<label class="chk full"><input type="checkbox" id="${id}"> ${label}</label>`
+    : kind === 'onset'
+    ? `<label class="fld full">${label}<select id="${id}">${WWO.ONSETS.map(([v,l]) => `<option value="${v}">${l}</option>`).join('')}</select></label>`
+    : `<label class="fld">${label}<input type="number" step="any" id="${id}"></label>`;
+  return `<div class="card">
+    <div class="grid2">
+      <label class="fld full">City<input id="cCity" list="cityList" autocomplete="off" placeholder="e.g. Tulsa, OK"></label>
+      <datalist id="cityList">${WWO.CITIES.map(c => `<option value="${escH(c.n)}">`).join('')}</datalist>
+      ${WWO.FIELDS.map(f).join('')}
+      <label class="fld">Probability of the impact (%)<input type="number" step="any" id="cProb" placeholder="required"></label>
+      <label class="fld">Lead time (hours out)<input type="number" step="any" id="cLead" placeholder="required, 0–168"></label>
+    </div>
+    <div class="err" id="cErr"></div>
+    <div class="btnrow"><button class="btn-primary" id="cAdd">Add zone</button><button id="cCancel" style="display:none">Cancel edit</button></div>
+  </div>`;
+};
+
+WWO.readCard = function(root){
+  const q = id => root.querySelector('#' + id);
+  const city = WWO.findCity(q('cCity').value);
+  if (!city) return {ok:false, error:'Pick a city from the list.'};
+  const storm = WWO.blankStorm();
+  for (const [id, key, label, kind] of WWO.FIELDS){
+    const el = q(id);
+    if (kind === 'chk'){ storm[key] = el.checked; continue; }
+    if (kind === 'onset'){ storm[key] = el.value || null; continue; }
+    const raw = el.value.trim();
+    if (raw === ''){ storm[key] = null; continue; }
+    const v = Number(raw);
+    if (!Number.isFinite(v)) return {ok:false, error: label + ' must be a number.'};
+    if (['snow','sleet','ice','wind','gust','vis','blowHours','rate','duration'].includes(key) && v < 0)
+      return {ok:false, error: label + " can't be negative."};
+    storm[key] = v;
+  }
+  if (!(storm.snow > 0 || storm.sleet > 0 || storm.ice > 0)) return {ok:false, error:'Enter at least one snow, sleet or ice amount.'};
+  const num = id => { const r = q(id).value.trim(); return r === '' ? null : Number(r); };
+  const prob = num('cProb'), leadH = num('cLead');
+  if (prob === null || !Number.isFinite(prob) || prob < 0 || prob > 100) return {ok:false, error:'Probability is required, from 0 to 100%.'};
+  if (leadH === null || !Number.isFinite(leadH) || leadH < 0 || leadH > 168) return {ok:false, error:'Lead time is required, from 0 to 168 hours.'};
+  return {ok:true, zone:{city: city.n, storm, prob, leadH}};
+};
+
+WWO.displayAlert = (zone, alert) => (alert === 'Unrated' && zone.prevAlert && zone.prevAlert !== 'Unrated' && zone.prevAlert !== 'Cancelled') ? 'Cancelled' : alert;
+WWO.alertTitle = a => a === 'Unrated' ? 'No winter alert' : a === 'Cancelled' ? 'Winter alert cancelled' : 'Winter Storm ' + a;
+WWO.leadPhrase = h => h <= 0 ? 'now' : h < 48 ? Math.round(h) + (Math.round(h) === 1 ? ' hour out' : ' hours out') : (Math.round(h / 24 * 10) / 10) + ' days out';
+
+WWO._amounts = function(s){
+  const p = [];
+  if (s.snow > 0) p.push(s.snow + '″ of snow');
+  if (s.sleet > 0) p.push(s.sleet + '″ of sleet');
+  if (s.ice > 0) p.push(s.ice + '″ of ice');
+  return p.join(', ');
+};
+WWO.DOMAIN_NAMES = {T:'Travel', I:'Infrastructure', L:'Life safety', D:'Duration'};
+
+WWO.productText = function(zone, r){
+  const shown = WWO.displayAlert(zone, r.alert);
+  if (r.S === 0 || shown === 'Unrated' || shown === 'Cancelled')
+    return `${WWO.alertTitle(shown)}, ${zone.city}. No frozen precipitation in the forecast.`;
+  const d = r.sev.domains, top = Math.max(d.T, d.I, d.L, d.D);
+  const drivers = Object.keys(d).filter(k => d[k] === top).map(k => WWO.DOMAIN_NAMES[k]);
+  const driverText = drivers.length === 4 ? 'Every domain drives it' : drivers.join(' and ') + (drivers.length > 1 ? ' drive it' : ' drives it');
+  const onset = {commute:' during a commute', friPm:' on a Friday afternoon', overnight:' overnight'}[zone.storm.onset] || '';
+  return `${WWO.alertTitle(shown)}, ${zone.city}. ${WWO.SEV_WORDS[r.S]} impact (S${r.S}), confidence C${r.C}. `
+    + `${driverText}: ${WWO._amounts(zone.storm)}${onset}. Rated ${WWO.leadPhrase(zone.leadH)}.`;
+};
+
+WWO.zoneLead = zone => zone.leadH;   // Task 8 replaces this with the preview-aware lead
+WWO.rateZone = zone => WWO.rate(zone.storm, WWO.findCity(zone.city), zone.prob, WWO.zoneLead(zone));
+
+WWO.workingHTML = function(zone, r){
+  const sev = r.sev, keys = ['T','I','L','D'];
+  if (sev.S === 0) return `<div class="note">No snow, sleet or ice, so there's nothing to rate.</div>`;
+  const th = WWO.thresholds(WWO.findCity(zone.city));
+  const rows = [`<tr><th>Step</th>${keys.map(k => `<th>${WWO.DOMAIN_NAMES[k]}</th>`).join('')}</tr>`,
+    `<tr><td>Base: precipitation S${sev.level} (${WWO.SEV_WORDS[sev.level]})</td>${keys.map(k => `<td>${sev.base[k]}</td>`).join('')}</tr>`];
+  sev.fired.forEach(id => { const m = WWO.MODIFIERS.find(x => x.id === id);
+    rows.push(`<tr><td>#${id} ${escH(m.label)}</td>${keys.map(k => `<td>${m.fx[k] ? (m.fx[k] > 0 ? '+' : '') + m.fx[k] : ''}</td>`).join('')}</tr>`); });
+  rows.push(`<tr><td><b>Clamped 1–5</b></td>${keys.map(k => `<td><b>${sev.domains[k]}</b></td>`).join('')}</tr>`);
+  const mult = th.mult === 1 ? 'Tulsa reference lines' : `Tulsa lines × ${th.mult.toFixed(2)}`;
+  return `<div class="note">${escH(zone.city)} snow lines (${mult}): S2 ${th.snow[0]}″ · S3 ${th.snow[1]}″ · S4 ${th.snow[2]}″ · S5 ${th.snow[3]}″. Ice lines are the same everywhere.</div>
+    <table class="work">${rows.join('')}</table>
+    <div>Sum ${sev.sum} → S${sev.mapped}${sev.floorLifted ? ` → <b>S${sev.S}</b> (floor rule: never more than one step below the highest domain)` : ''}. Severity <b>S${sev.S} ${WWO.SEV_WORDS[sev.S]}</b>.</div>
+    <div>${zone.prob}% at ${WWO.leadPhrase(WWO.zoneLead(zone))} → <b>C${r.C}</b>${r.conf.capped ? ` (held down by ${r.conf.capped})` : ''}.</div>
+    <div>S${r.S} C${r.C} → <b>${r.alert}</b>, the highest rung whose S and C floors it clears.</div>`;
+};
+
+WWO.zoneHTML = function(zone){
+  const r = WWO.rateZone(zone), shown = WWO.displayAlert(zone, r.alert);
+  const summary = r.S === 0 ? 'No frozen precipitation' : `${WWO._amounts(zone.storm)} · ${zone.prob}% · ${WWO.leadPhrase(WWO.zoneLead(zone))}`;
+  return `<details class="zone" data-id="${zone.id}">
+    <summary><span class="chip a-${shown}">${shown}</span><span class="city">${escH(zone.city)}</span>
+      <span class="sc">S${r.S} C${r.C}</span>
+      <span style="margin-left:auto;display:flex;gap:6px"><button data-act="edit">Edit</button><button data-act="remove">Remove</button></span>
+      <span class="line">${escH(summary)}</span>
+      <!--@@STRIP-->
+    </summary>
+    <div class="body">
+      <div class="product">${escH(WWO.productText(zone, r))}</div>
+      ${zone.observed ? `<div class="note">What actually happened: ${escH(zone.observed)}</div>` : ''}
+      ${WWO.workingHTML(zone, r)}
+    </div>
+  </details>`;
+};
+
+WWO.render = function(){
+  const z = document.getElementById('zones'); if (!z) return;
+  const open = new Set([...z.querySelectorAll('details[open]')].map(d => d.dataset.id));
+  const ex = WWO.EXAMPLES.map(e => `<button data-ex="${e.id}">${escH(e.title)}</button>`).join('');
+  z.innerHTML = `<h2 class="sec">Examples</h2><div class="btnrow" style="margin-top:0">${ex}<button data-act="clear">Clear all</button></div>
+    ${WWO._note ? `<div class="note">${escH(WWO._note)}</div>` : ''}
+    <h2 class="sec">Zones</h2>
+    ${WWO.state.zones.length ? WWO.state.zones.map(WWO.zoneHTML).join('') : '<div class="empty">Add a city on the left, or load an example.</div>'}`;
+  open.forEach(id => { const d = z.querySelector(`details[data-id="${id}"]`); if (d) d.open = true; });
+};
+
+WWO.loadExample = function(id){
+  const ex = WWO.EXAMPLES.find(e => e.id === id); if (!ex) return;
+  WWO.state.zones = ex.zones.map(z => {
+    const last = z.snapshots[z.snapshots.length - 1], prev = z.snapshots[z.snapshots.length - 2];
+    const prevAlert = prev ? WWO.rate(prev.storm, WWO.findCity(z.city), prev.prob, prev.leadH).alert : null;
+    return {id: WWO._nextId++, city: z.city, storm: {...last.storm}, prob: last.prob, leadH: last.leadH, prevAlert, observed: z.observed};
+  });
+  WWO._note = ex.note;
+};
+
+WWO._fillCard = function(zone){
+  const card = document.getElementById('inputs');
+  card.querySelector('#cCity').value = zone.city;
+  WWO.FIELDS.forEach(([id, key, , kind]) => { const el = card.querySelector('#' + id), v = zone.storm[key];
+    if (kind === 'chk') el.checked = !!v; else el.value = (v === null || v === undefined) ? '' : v; });
+  card.querySelector('#cProb').value = zone.prob; card.querySelector('#cLead').value = zone.leadH;
+  card.querySelector('#cAdd').textContent = 'Update zone'; card.querySelector('#cCancel').style.display = '';
+};
+WWO._resetCard = function(){
+  const card = document.getElementById('inputs');
+  card.innerHTML = `<h2 class="sec" style="margin-top:0">Rate a zone</h2>` + WWO.cardHTML();
+  WWO._editing = null;
+};
+
+WWO.init = function(){
+  WWO._resetCard();
+  const card = document.getElementById('inputs');
+  card.addEventListener('click', e => {
+    if (e.target.id === 'cCancel'){ WWO._resetCard(); return; }
+    if (e.target.id !== 'cAdd') return;
+    const res = WWO.readCard(card);
+    if (!res.ok){ card.querySelector('#cErr').textContent = res.error; return; }
+    if (WWO._editing !== null){
+      const z = WWO.state.zones.find(x => x.id === WWO._editing);
+      z.prevAlert = WWO.displayAlert(z, WWO.rateZone(z).alert);
+      Object.assign(z, res.zone); delete z.observed;
+    } else {
+      WWO.state.zones.push({id: WWO._nextId++, prevAlert: null, ...res.zone});
+    }
+    WWO._resetCard(); WWO.render();
+  });
+  document.getElementById('zones').addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.ex){ WWO.loadExample(b.dataset.ex); WWO.render(); return; }
+    if (b.dataset.act === 'clear'){ WWO.state.zones = []; WWO._note = ''; WWO.render(); return; }
+    const d = b.closest('details'); if (!d) return;
+    e.preventDefault();
+    const id = Number(d.dataset.id);
+    if (b.dataset.act === 'remove'){ WWO.state.zones = WWO.state.zones.filter(z => z.id !== id); WWO.render(); }
+    if (b.dataset.act === 'edit'){ WWO._editing = id; WWO._fillCard(WWO.state.zones.find(z => z.id === id)); }
+  });
+  WWO.render();
+};
+if (!/(\?|&)selftest\b/.test(location.search)) document.addEventListener('DOMContentLoaded', WWO.init);
+
 /*@@UI*/
 
 /* ================= TESTS ================= */
@@ -494,6 +713,33 @@ window.__wwoTests.push((t) => {
   t('calibration has 20 snapshots', dec.zones.reduce((n,z) => n + z.snapshots.length, 0) === 20);
   t('every snapshot storm is complete', WWO.EXAMPLES.every(ex => ex.zones.every(z => z.snapshots.every(s =>
     Object.keys(WWO.blankStorm()).every(k => k in s.storm)))));
+});
+window.__wwoTests.push((t) => {
+  const box = document.createElement('div'); box.innerHTML = WWO.cardHTML();
+  const set = (id, v) => { box.querySelector('#' + id).value = v; };
+  const read = () => WWO.readCard(box);
+  set('cCity','tulsa, ok '); set('cSnow','7'); set('cProb','80'); set('cLead','24');
+  t('card reads a valid zone', read().ok && read().zone.city === 'Tulsa, OK' && read().zone.storm.snow === 7);
+  t('blank optional field is null', read().zone.storm.low === null);
+  set('cLow','0'); t('zero optional field is 0', read().zone.storm.low === 0);
+  set('cCity','Atlantis, ZZ'); t('unknown city rejected', !read().ok && /city/i.test(read().error)); set('cCity','Tulsa, OK');
+  set('cProb','');   t('probability required', !read().ok); set('cProb','120'); t('probability ≤ 100', !read().ok); set('cProb','80');
+  set('cLead','-1'); t('lead ≥ 0', !read().ok); set('cLead','200'); t('lead ≤ 168', !read().ok); set('cLead','24');
+  set('cSnow','-2'); t('no negative amounts', !read().ok); set('cSnow','');
+  t('needs one precip amount', !read().ok);
+  set('cIce','0.2'); box.querySelector('#cGrid').checked = true; set('cOnset','friPm');
+  t('checkbox and select read', read().ok && read().zone.storm.grid === true && read().zone.storm.onset === 'friPm' && read().zone.storm.ice === 0.2);
+  const z = {city:'Tulsa, OK', storm:{...WWO.blankStorm(), snow:7.2, onset:'commute'}, prob:80, leadH:24};
+  const r = WWO.rate(z.storm, WWO.findCity(z.city), z.prob, z.leadH);
+  const p = WWO.productText(z, r);
+  t('product text names alert, city and severity word', p.includes('Warning') && p.includes('Tulsa, OK') && p.includes('Major'));
+  t('rated → unrated displays Cancelled', WWO.displayAlert({prevAlert:'Outlook'}, 'Unrated') === 'Cancelled'
+    && WWO.displayAlert({prevAlert:null}, 'Unrated') === 'Unrated');
+  t('loadExample loads last snapshots', (function(){ const saved = JSON.stringify(WWO.state);
+    WWO.loadExample('dec2026'); const ok = WWO.state.zones.length === 5
+      && WWO.state.zones.find(z => z.city === 'Fayetteville, AR').leadH === 12
+      && WWO.state.zones.find(z => z.city === 'Enid, OK').prevAlert === 'Outlook';
+    WWO.state = JSON.parse(saved); return ok; })());
 });
 /*@@TESTS*/
 
