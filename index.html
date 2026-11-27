@@ -50,6 +50,186 @@ const WWO = {};
 window.__wwoTests = window.__wwoTests || [];
 
 /* ================= DATA ================= */
+// The 122 NWS forecast-office cities (Peter/docs/scenarios/2026-27-national-season.md, Roster),
+// plus the calibration-storm cities that aren't offices. Copied from the snow simulator's
+// RAW_CITIES: n = name, snow = annual snowfall (in), lat = latitude.
+WWO.CITIES = [
+{n:"Caribou, ME",snow:112,lat:46.9},
+{n:"Portland, ME",snow:62,lat:43.7},
+{n:"Burlington, VT",snow:74,lat:44.5},
+{n:"Albany, NY",snow:60,lat:42.7},
+{n:"Binghamton, NY",snow:83,lat:42.1},
+{n:"Buffalo, NY",snow:95,lat:42.9},
+{n:"New York, NY",snow:30,lat:40.7},
+{n:"Boston, MA",snow:49,lat:42.4},
+{n:"Philadelphia, PA",snow:23,lat:40},
+{n:"State College, PA",snow:45,lat:40.8},
+{n:"Pittsburgh, PA",snow:42,lat:40.4},
+{n:"Washington, DC",snow:15,lat:38.9},
+{n:"Wakefield, VA",snow:8,lat:37},
+{n:"Blacksburg, VA",snow:20,lat:37.2},
+{n:"Raleigh, NC",snow:5,lat:35.8},
+{n:"Morehead City, NC",snow:1,lat:34.7},
+{n:"Wilmington, NC",snow:2,lat:34.2},
+{n:"Greenville, SC",snow:5,lat:34.9},
+{n:"Columbia, SC",snow:2,lat:34},
+{n:"Charleston, SC",snow:1,lat:32.8},
+{n:"Charleston, WV",snow:30,lat:38.4},
+{n:"Cleveland, OH",snow:63,lat:41.5},
+{n:"Cincinnati, OH",snow:23,lat:39.1},
+{n:"Albuquerque, NM",snow:11,lat:35.1},
+{n:"Amarillo, TX",snow:18,lat:35.2},
+{n:"Atlanta, GA",snow:2,lat:33.7},
+{n:"San Antonio, TX",snow:0.5,lat:29.4},
+{n:"Birmingham, AL",snow:2,lat:33.5},
+{n:"Brownsville, TX",snow:0,lat:25.9},
+{n:"Corpus Christi, TX",snow:0.1,lat:27.8},
+{n:"Dallas, TX",snow:2,lat:32.8},
+{n:"El Paso, TX",snow:5,lat:31.8},
+{n:"Houston, TX",snow:0.1,lat:29.8},
+{n:"Huntsville, AL",snow:4,lat:34.7},
+{n:"Jackson, MS",snow:1,lat:32.3},
+{n:"Jacksonville, FL",snow:0,lat:30.3},
+{n:"Key West, FL",snow:0,lat:24.6},
+{n:"Lake Charles, LA",snow:0.2,lat:30.2},
+{n:"Little Rock, AR",snow:5,lat:34.7},
+{n:"Lubbock, TX",snow:9,lat:33.6},
+{n:"Melbourne, FL",snow:0,lat:28.1},
+{n:"Memphis, TN",snow:5,lat:35.1},
+{n:"Miami, FL",snow:0,lat:25.8},
+{n:"Midland, TX",snow:4,lat:32},
+{n:"Mobile, AL",snow:0.3,lat:30.7},
+{n:"Morristown, TN",snow:8,lat:36.2},
+{n:"Nashville, TN",snow:10,lat:36.2},
+{n:"New Orleans, LA",snow:0.1,lat:30},
+{n:"Oklahoma City, OK",snow:9,lat:35.5},
+{n:"San Angelo, TX",snow:2,lat:31.5},
+{n:"San Juan, PR",snow:0,lat:18.5},
+{n:"Shreveport, LA",snow:2,lat:32.5},
+{n:"Tallahassee, FL",snow:0.1,lat:30.4},
+{n:"Tampa, FL",snow:0,lat:27.95},
+{n:"Tulsa, OK",snow:9,lat:36.2},
+{n:"Aberdeen, SD",snow:44,lat:45.5},
+{n:"Bismarck, ND",snow:50,lat:46.8},
+{n:"Cheyenne, WY",snow:60,lat:41.1},
+{n:"Chicago, IL",snow:36,lat:41.9},
+{n:"Davenport, IA",snow:33,lat:41.5},
+{n:"Denver, CO",snow:57,lat:39.7},
+{n:"Des Moines, IA",snow:35,lat:41.6},
+{n:"Detroit, MI",snow:43,lat:42.3},
+{n:"Dodge City, KS",snow:22,lat:37.8},
+{n:"Duluth, MN",snow:86,lat:46.8},
+{n:"Goodland, KS",snow:34,lat:39.3},
+{n:"Grand Forks, ND",snow:47,lat:47.9},
+{n:"Grand Junction, CO",snow:15,lat:39.1},
+{n:"Grand Rapids, MI",snow:75,lat:43},
+{n:"Green Bay, WI",snow:51,lat:44.5},
+{n:"Hastings, NE",snow:26,lat:40.6},
+{n:"Indianapolis, IN",snow:26,lat:39.8},
+{n:"Jackson, KY",snow:18,lat:37.6},
+{n:"La Crosse, WI",snow:45,lat:43.8},
+{n:"Lincoln, IL",snow:20,lat:40.1},
+{n:"Louisville, KY",snow:15,lat:38.3},
+{n:"Marquette, MI",snow:149,lat:46.5},
+{n:"Milwaukee, WI",snow:52,lat:43},
+{n:"Minneapolis, MN",snow:54,lat:44.98},
+{n:"North Platte, NE",snow:30,lat:41.1},
+{n:"Fort Wayne, IN",snow:33,lat:41.1},
+{n:"Omaha, NE",snow:30,lat:41.3},
+{n:"Paducah, KY",snow:10,lat:37.1},
+{n:"Pueblo, CO",snow:32,lat:38.3},
+{n:"Rapid City, SD",snow:41,lat:44.1},
+{n:"Riverton, WY",snow:37,lat:43},
+{n:"Sioux Falls, SD",snow:42,lat:43.5},
+{n:"Springfield, MO",snow:17,lat:37.2},
+{n:"St. Louis, MO",snow:17,lat:38.6},
+{n:"Topeka, KS",snow:18,lat:39.1},
+{n:"Wichita, KS",snow:15,lat:37.7},
+{n:"Gaylord, MI",snow:140,lat:45},
+{n:"Kansas City, MO",snow:18,lat:39.1},
+{n:"Billings, MT",snow:57,lat:45.8},
+{n:"Boise, ID",snow:19,lat:43.6},
+{n:"Elko, NV",snow:34,lat:40.8},
+{n:"Eureka, CA",snow:0,lat:40.8},
+{n:"Flagstaff, AZ",snow:96,lat:35.2},
+{n:"Glasgow, MT",snow:29,lat:48.2},
+{n:"Great Falls, MT",snow:64,lat:47.5},
+{n:"Hanford, CA",snow:0,lat:36.3},
+{n:"Las Vegas, NV",snow:1,lat:36.2},
+{n:"Los Angeles, CA",snow:0,lat:34.1},
+{n:"Medford, OR",snow:4,lat:42.3},
+{n:"Missoula, MT",snow:47,lat:46.9},
+{n:"Pendleton, OR",snow:15,lat:45.7},
+{n:"Phoenix, AZ",snow:0,lat:33.4},
+{n:"Pocatello, ID",snow:48,lat:42.9},
+{n:"Portland, OR",snow:4,lat:45.5},
+{n:"Reno, NV",snow:22,lat:39.5},
+{n:"Sacramento, CA",snow:0.1,lat:38.6},
+{n:"Salt Lake City, UT",snow:54,lat:40.8},
+{n:"San Diego, CA",snow:0,lat:32.7},
+{n:"San Francisco, CA",snow:0,lat:37.8},
+{n:"Seattle, WA",snow:5,lat:47.6},
+{n:"Spokane, WA",snow:44,lat:47.7},
+{n:"Tucson, AZ",snow:1,lat:32.2},
+{n:"Anchorage, AK",snow:74,lat:61.2},
+{n:"Fairbanks, AK",snow:60,lat:64.8},
+{n:"Juneau, AK",snow:90,lat:58.3},
+{n:"Honolulu, HI",snow:0,lat:21.3},
+{n:"Hagatna, GU",snow:0,lat:13.5},
+{n:"Enid, OK",snow:11,lat:36.4},
+{n:"Fayetteville, AR",snow:12,lat:36.1},
+{n:"McAlester, OK",snow:4,lat:34.9},   // estimate, not in the snow simulator
+{n:"Idabel, OK",snow:2,lat:33.9},      // estimate, not in the snow simulator
+];
+WWO.findCity = function(name){
+  const k = String(name || '').trim().toLowerCase();
+  return WWO.CITIES.find(c => c.n.toLowerCase() === k) || null;
+};
+
+// Resilience factor: how well a place copes with snow, from its annual snowfall.
+// Verbatim port of the snow simulator's getResilienceFactor. Tulsa (9") is 0.75.
+WWO.resilience = function(annualSnow, lat) {
+  if (annualSnow === null || annualSnow === undefined) return 1.0;
+  if (annualSnow >= 600) return 3.6;   // Absolute Zero Realm (theoretical max)
+  if (annualSnow >= 450) return 3.3;   // Cryogenic
+  if (annualSnow >= 350) return 3.1;   // Transcendent
+  if (annualSnow >= 275) return 2.95;  // Mythic
+  if (annualSnow >= 225) return 2.85;  // Cosmic
+  if (annualSnow >= 200) return 2.8;   // Legendary (Valdez AK, Aomori Japan)
+  if (annualSnow >= 150) return 2.5;   // Extreme (Sault Ste Marie, Mammoth Lakes)
+  if (annualSnow >= 120) return 2.2;   // Elite (Syracuse, Marquette)
+  if (annualSnow >= 100) return 2.0;   // Very High+ (Watertown NY, Caribou ME)
+  if (annualSnow >= 90)  return 1.9;   // Very High (Buffalo, Erie, Quebec City)
+  if (annualSnow >= 75)  return 1.75;  // High+ (Burlington VT, Flagstaff AZ)
+  if (annualSnow >= 65)  return 1.65;  // High (Portland ME, Montreal)
+  if (annualSnow >= 55)  return 1.5;   // Above Avg+ (Anchorage, Madison WI)
+  if (annualSnow >= 45)  return 1.4;   // Above Avg (Minneapolis, Denver, Boston metro)
+  if (annualSnow >= 38)  return 1.3;   // Moderate+ (Milwaukee, Hartford, Albany)
+  if (annualSnow >= 30)  return 1.2;   // Moderate (Chicago, Des Moines, NYC)
+  if (annualSnow >= 24)  return 1.1;   // Below Avg+ (St. Louis, Cincinnati, Philly)
+  if (annualSnow >= 18)  return 1.0;   // Below Avg (DC, Albuquerque, Kansas City)
+  if (annualSnow >= 13)  return 0.88;  // Low+ (Little Rock, Raleigh, Seoul)
+  if (annualSnow >= 8)   return 0.75;  // Low (OKC, Tulsa, Knoxville)
+  if (annualSnow >= 5)   return 0.65;  // Very Low+ (Memphis, Portland OR)
+  if (annualSnow >= 3)   return 0.55;  // Very Low (Atlanta, Charlotte, London, Tokyo)
+  if (annualSnow >= 1.5) return 0.45;  // Minimal+ (Austin, Shreveport)
+  if (annualSnow >= 0.5) return 0.4;   // Minimal (Dallas, San Antonio, Rome)
+  if (annualSnow >= 0.2) return 0.32;  // Trace (New Orleans, Baton Rouge)
+  if (annualSnow > 0.05) return 0.25;  // Near Zero (Houston, Savannah)
+  if (annualSnow > 0)    return 0.2;   // Virtually None (Tampa, Jacksonville)
+  // Zero annual snow: sub-tier by latitude if available
+  if (lat !== null && lat !== undefined) {
+    const absLat = Math.abs(lat);
+    if (absLat < 5)   return 0.06;    // Equatorial (Singapore, Quito, Nairobi)
+    if (absLat < 10)  return 0.08;    // Deep Tropical (Lagos, Kuala Lumpur, Bogota)
+    if (absLat < 15)  return 0.09;    // Tropical (Managua, Bangkok, Ho Chi Minh)
+    if (absLat < 20)  return 0.1;     // Outer Tropical (Mumbai, San Juan)
+    if (absLat < 23.5)return 0.12;    // Tropical Margin (Rio, Havana metro, Dhaka)
+    if (absLat < 30)  return 0.13;    // Subtropical (Dubai, Miami, Cairo)
+  }
+  return 0.15;                          // None (LA, Phoenix, Honolulu, Miami)
+};
+
 /*@@DATA*/
 
 /* ================= ENGINE ================= */
@@ -63,6 +243,22 @@ window.__wwoTests = window.__wwoTests || [];
 
 /* ================= TESTS ================= */
 window.__wwoTests.push((t) => { t('harness runs', true); });
+window.__wwoTests.push((t) => {
+  t('126 cities', WWO.CITIES.length === 126);
+  const tul = WWO.findCity(' tulsa, ok ');
+  t('lookup trims and ignores case', tul && tul.n === 'Tulsa, OK' && tul.snow === 9);
+  t('unknown city is null', WWO.findCity('Atlantis, ZZ') === null);
+  t('Marquette 149', WWO.findCity('Marquette, MI').snow === 149);
+  t('Guam present', !!WWO.findCity('Hagatna, GU'));
+  ['Enid, OK','Fayetteville, AR','McAlester, OK','Idabel, OK'].forEach(n => t('calibration city ' + n, !!WWO.findCity(n)));
+  t('R Tulsa 0.75', WWO.resilience(9, 36.2) === 0.75);
+  t('R Chicago-type 1.2', WWO.resilience(36, 41.9) === 1.2);
+  t('R Marquette 2.2', WWO.resilience(149, 46.5) === 2.2);
+  t('R Houston-type 0.25', WWO.resilience(0.1, 29.8) === 0.25);
+  t('R McAlester 0.55', WWO.resilience(WWO.findCity('McAlester, OK').snow, 34.9) === 0.55);
+  t('R Idabel 0.45', WWO.resilience(WWO.findCity('Idabel, OK').snow, 33.9) === 0.45);
+  t('R zero-snow subtropical 0.13', WWO.resilience(0, 25.8) === 0.13);
+});
 /*@@TESTS*/
 
 /* ================= SELF-TEST HARNESS ================= */
