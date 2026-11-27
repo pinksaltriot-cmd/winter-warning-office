@@ -342,6 +342,53 @@ WWO.rate = function(storm, city, prob, leadH){
 /*@@ENGINE*/
 
 /* ================= EXAMPLES ================= */
+// Built-in examples. Each zone is a list of forecast snapshots, newest last.
+// Dec 18-19, 2026: what fell and each alert history are Jill's; the forecast amounts and
+// probabilities are reconstructed as the smallest forecast that produces each alert (spec 6.5).
+(function(){
+  const s = o => Object.assign(WWO.blankStorm(), o);
+  const fri = o => s(Object.assign({onset:'friPm'}, o));
+  const snap = (days, prob, storm, expect) => ({leadH: days * 24, prob, storm, expect});
+  const none = () => fri({});
+  WWO.EXAMPLES = [
+    { id:'feb2011', title:'Feb 8–9, 2011 · Tulsa',
+      note:'5.7″ of snow and a −12°F low. The cold, not the snow, makes it Major (S4).',
+      zones:[ {city:'Tulsa, OK', snapshots:[ {leadH:12, prob:95, storm:s({snow:5.7, low:-12}), expect:'Warning'} ]} ] },
+    { id:'feb2021', title:'Feb 2021 · Tulsa',
+      note:'Deep cold, wind, wind chill and a regional grid emergency take every domain to 5: sum 20, S5.',
+      zones:[ {city:'Tulsa, OK', snapshots:[ {leadH:12, prob:95, storm:s({snow:6.0, low:-13, chill:-25, wind:25, grid:true}), expect:'Emergency'} ]} ] },
+    { id:'dec2026', title:'Dec 18–19, 2026 · five cities',
+      note:'Watch → Advisory is an upgrade even though severity fell: Tulsa and McAlester drop from an S3 forecast to S2 between 3 days and 2 days out, and the alert still climbs because confidence rose. Fayetteville can\'t shout early: forecast S5 from the start, it\'s a Statement at 5 days and only reaches Emergency at 12 hours.',
+      zones:[
+        { city:'Enid, OK', observed:'Cold, dry and cloudy. Peak wind 7 mph, low 23°F.', snapshots:[
+          snap(6, 20, fri({snow:0.5}), 'Outlook'),
+          snap(2, 0,  none(),          'Cancelled') ]},
+        { city:'Idabel, OK', observed:'0.2″ of rain, 1:45–4:15 PM Fri. Peak wind 20 mph, low 44°F.', snapshots:[
+          snap(7, 20, fri({snow:0.5}), 'Outlook'),
+          snap(5, 35, fri({snow:1.0}), 'Statement'),
+          snap(3, 55, fri({snow:2.5}), 'Watch'),
+          snap(2, 60, fri({snow:0.3}), 'Outlook'),
+          snap(0.5, 0, none(),         'Cancelled') ]},
+        { city:'Tulsa, OK', observed:'0.8″ of slush, 3:30–5 PM Fri. Peak wind 12 mph, low 31°F.', snapshots:[
+          snap(7, 20, fri({snow:1.0}), 'Outlook'),
+          snap(5, 35, fri({snow:2.0}), 'Statement'),
+          snap(3, 55, fri({snow:3.5}), 'Watch'),
+          snap(2, 75, fri({snow:1.5}), 'Advisory') ]},
+        { city:'McAlester, OK', observed:'0.1″ of ice, 3:45–6:45 PM Fri. Peak wind 12 mph, low 35°F.', snapshots:[
+          snap(7, 20, fri({ice:0.10}), 'Outlook'),
+          snap(5, 35, fri({ice:0.10}), 'Statement'),
+          snap(3, 55, fri({ice:0.20}), 'Watch'),
+          snap(2, 75, fri({ice:0.10}), 'Advisory') ]},
+        { city:'Fayetteville, AR', observed:'25″ of thundersnow, 11:15 AM Fri – 1:15 AM Sat. Gusts 60 mph, 973 mb, low 5°F after.', snapshots:[
+          snap(9, 20, s({snow:12}), 'Outlook'),
+          snap(5, 40, s({snow:20}), 'Statement'),
+          snap(3, 60, s({snow:20}), 'Watch'),
+          snap(2, 80, s({snow:24}), 'Warning'),
+          snap(0.5, 95, s({snow:25, gust:60, low:5, rate:2}), 'Emergency') ]},
+      ] },
+  ];
+})();
+
 /*@@EXAMPLES*/
 
 /* ================= UI ================= */
@@ -435,6 +482,18 @@ window.__wwoTests.push((t) => {
   t('cannot shout early: sure S5 at 120 h is a Statement', WWO.rate({...blank, snow:20}, tul, 95, 120).alert === 'Statement');
   t('rain only is Unrated', WWO.rate({...blank}, tul, 90, 12).alert === 'Unrated');
   t('0% probability is Unrated', WWO.rate({...blank, snow:4}, tul, 0, 12).alert === 'Unrated');
+});
+window.__wwoTests.push((t) => {
+  t('three examples', ['feb2011','feb2021','dec2026'].every(id => WWO.EXAMPLES.some(e => e.id === id)));
+  WWO.EXAMPLES.forEach(ex => ex.zones.forEach(z => z.snapshots.forEach(s => {
+    const got = WWO.rate(s.storm, WWO.findCity(z.city), s.prob, s.leadH).alert;
+    const want = s.expect === 'Cancelled' ? 'Unrated' : s.expect;
+    t(`${ex.id} ${z.city} @${s.leadH}h = ${s.expect}`, got === want);
+  })));
+  const dec = WWO.EXAMPLES.find(e => e.id === 'dec2026');
+  t('calibration has 20 snapshots', dec.zones.reduce((n,z) => n + z.snapshots.length, 0) === 20);
+  t('every snapshot storm is complete', WWO.EXAMPLES.every(ex => ex.zones.every(z => z.snapshots.every(s =>
+    Object.keys(WWO.blankStorm()).every(k => k in s.storm)))));
 });
 /*@@TESTS*/
 
