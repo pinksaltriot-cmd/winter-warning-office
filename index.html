@@ -51,6 +51,10 @@
   .note{color:var(--ink2);font-size:12px;margin:8px 0}
   .empty{color:var(--ink2);padding:24px 0;text-align:center}
   @media (max-width:860px){ table.work{display:block;overflow-x:auto} }
+  .strip{display:flex;gap:4px;flex-basis:100%;flex-wrap:wrap}
+  .strip .cell{display:flex;flex-direction:column;align-items:center;gap:2px}
+  .strip .mini{width:22px;height:10px;padding:0}
+  .strip .lbl{font-size:10px;color:var(--ink2)}
   /*@@STYLES*/
 </style>
 </head>
@@ -504,10 +508,11 @@ WWO.productText = function(zone, r){
   const driverText = drivers.length === 4 ? 'Every domain drives it' : drivers.join(' and ') + (drivers.length > 1 ? ' drive it' : ' drives it');
   const onset = {commute:' during a commute', friPm:' on a Friday afternoon', overnight:' overnight'}[zone.storm.onset] || '';
   return `${WWO.alertTitle(shown)}, ${zone.city}. ${WWO.SEV_WORDS[r.S]} impact (S${r.S}), confidence C${r.C}. `
-    + `${driverText}: ${WWO._amounts(zone.storm)}${onset}. Rated ${WWO.leadPhrase(zone.leadH)}.`;
+    + `${driverText}: ${WWO._amounts(zone.storm)}${onset}. Rated ${WWO.leadPhrase(WWO.zoneLead(zone))}.`;
 };
 
-WWO.zoneLead = zone => zone.leadH;   // Task 8 replaces this with the preview-aware lead
+// In preview mode every zone is rated at the slider's lead; otherwise at its own entered lead.
+WWO.zoneLead = zone => WWO.state.previewH !== null ? WWO.state.previewH : zone.leadH;
 WWO.rateZone = zone => WWO.rate(zone.storm, WWO.findCity(zone.city), zone.prob, WWO.zoneLead(zone));
 
 WWO.workingHTML = function(zone, r){
@@ -535,7 +540,7 @@ WWO.zoneHTML = function(zone){
       <span class="sc">S${r.S} C${r.C}</span>
       <span style="margin-left:auto;display:flex;gap:6px"><button data-act="edit">Edit</button><button data-act="remove">Remove</button></span>
       <span class="line">${escH(summary)}</span>
-      <!--@@STRIP-->
+      ${WWO.stripHTML(zone)}
     </summary>
     <div class="body">
       <div class="product">${escH(WWO.productText(zone, r))}</div>
@@ -610,6 +615,50 @@ WWO.init = function(){
   WWO.render();
 };
 if (!/(\?|&)selftest\b/.test(location.search)) document.addEventListener('DOMContentLoaded', WWO.init);
+
+// Lead-time slider and ladder strip (spec 6.4). Severity never changes with lead time;
+// only Confidence does, so the strip shows a zone climbing the ladder as the storm closes in.
+WWO.STRIP_LEADS = [168,144,120,96,72,48,36,24,12,6];
+WWO.strip = zone => WWO.STRIP_LEADS.map(h => ({leadH: h, alert: WWO.rate(zone.storm, WWO.findCity(zone.city), zone.prob, h).alert}));
+WWO.currentAlert = zone => WWO.displayAlert(zone, WWO.rateZone(zone).alert);
+WWO.setPreview = function(h){ WWO.state.previewH = (h === null || h === undefined) ? null : h; WWO.render(); };
+
+WWO.stripHTML = function(zone){
+  const p = WWO.state.previewH;
+  const cells = WWO.strip(zone).map(x => {
+    const mark = p !== null && Math.abs(p - x.leadH) < 6 ? ' style="outline:2px solid #e2e8f0;outline-offset:1px"' : '';
+    const label = x.leadH >= 48 ? (x.leadH / 24) + 'd' : x.leadH + 'h';
+    return `<span title="${x.alert} at ${label}" class="cell"><span class="chip a-${x.alert} mini"${mark}></span><span class="lbl">${label}</span></span>`;
+  }).join('');
+  return `<span class="strip">${cells}</span>`;
+};
+
+WWO.sliderHTML = function(){
+  const p = WWO.state.previewH, v = p === null ? 6 : 174 - p;   // left end = 168 h, right end = 6 h
+  return `<div class="card" style="margin-bottom:12px">
+    <div style="display:flex;justify-content:space-between;font-size:12px;color:var(--ink2)"><span>7 days out</span><span>Lead time</span><span>6 hours out</span></div>
+    <input id="leadSlider" type="range" min="6" max="168" step="6" value="${v}" style="width:100%">
+    ${p === null
+      ? `<div class="note" style="margin:4px 0 0">Drag to preview every zone at one lead time and watch the alerts climb.</div>`
+      : `<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:4px"><b>Previewing all zones at ${WWO.leadPhrase(p)}</b><button id="leadBack">Back to entered lead times</button></div>`}
+  </div>`;
+};
+WWO._renderSlider = function(){
+  const el = document.getElementById('slider'); if (!el) return;
+  const focused = document.activeElement && document.activeElement.id === 'leadSlider';
+  if (focused){   // don't rebuild the slider under the user's finger; just update the banner
+    const b = el.querySelector('b'); if (b && WWO.state.previewH !== null) b.textContent = 'Previewing all zones at ' + WWO.leadPhrase(WWO.state.previewH);
+    else if (!b) el.innerHTML = WWO.sliderHTML();
+    return;
+  }
+  el.innerHTML = WWO.sliderHTML();
+};
+(function(){
+  const base = WWO.render;
+  WWO.render = function(){ base(); WWO._renderSlider(); };
+  document.addEventListener('input', e => { if (e.target.id === 'leadSlider') WWO.setPreview(174 - Number(e.target.value)); });
+  document.addEventListener('click', e => { if (e.target.id === 'leadBack') WWO.setPreview(null); });
+})();
 
 /*@@UI*/
 
@@ -740,6 +789,23 @@ window.__wwoTests.push((t) => {
       && WWO.state.zones.find(z => z.city === 'Fayetteville, AR').leadH === 12
       && WWO.state.zones.find(z => z.city === 'Enid, OK').prevAlert === 'Outlook';
     WWO.state = JSON.parse(saved); return ok; })());
+});
+window.__wwoTests.push((t) => {
+  const fay = WWO.EXAMPLES.find(e => e.id === 'dec2026').zones.find(z => z.city === 'Fayetteville, AR');
+  const last = fay.snapshots[fay.snapshots.length - 1];
+  const s = WWO.strip({city: fay.city, storm: last.storm, prob: 95, leadH: 12});
+  const at = h => s.find(x => x.leadH === h).alert;
+  t('strip has ten lead times', s.length === 10 && s[0].leadH === 168 && s[9].leadH === 6);
+  t('strip climbs as the storm closes in', at(168) === 'Outlook' && at(120) === 'Statement' && at(72) === 'Watch'
+    && at(48) === 'Warning' && at(12) === 'Emergency');
+  const saved = JSON.stringify(WWO.state);
+  WWO.state.zones = [{id:1, city:'Tulsa, OK', storm:last.storm, prob:95, leadH:12, prevAlert:null}];
+  WWO.setPreview(120);
+  t('preview rates at slider lead', WWO.currentAlert(WWO.state.zones[0]) === 'Statement');
+  t('preview keeps the entered lead', WWO.state.zones[0].leadH === 12);
+  WWO.setPreview(null);
+  t('exit preview restores entered lead', WWO.currentAlert(WWO.state.zones[0]) === 'Emergency');
+  WWO.state = JSON.parse(saved);
 });
 /*@@TESTS*/
 
