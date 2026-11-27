@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Winter Warning Office 1.0.0</title>
+<style>
+  :root{
+    --bg:#061625; --panel:#0d1b2a; --panel2:#12293f; --edge:#1b3a5b;
+    --ink:#cbd5e1; --ink2:#94a3b8; --accent:#4f9cf9; --head:#7fb3cc;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font:14px/1.45 system-ui,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--ink)}
+  header{padding:12px 18px;border-bottom:1px solid var(--edge);display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+  header h1{font-size:16px;margin:0;font-weight:700;color:#e2e8f0}
+  header .sub{color:var(--ink2);font-size:12px}
+  .app{display:flex;align-items:stretch;min-height:calc(100vh - 49px)}
+  aside{flex:0 0 360px;border-right:1px solid var(--edge);padding:14px;overflow:auto}
+  main{flex:1;padding:14px;overflow:auto;min-width:0}
+  @media (max-width:860px){ .app{flex-direction:column} aside{flex:none;border-right:none;border-bottom:1px solid var(--edge)} }
+  h2.sec{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--head);margin:16px 0 8px}
+  button{font:inherit;background:var(--panel2);color:var(--ink);border:1px solid var(--edge);border-radius:6px;padding:7px 12px;cursor:pointer}
+  button:hover{border-color:var(--accent)}
+  .selftest{max-width:760px;margin:0 auto;padding:20px;font-family:ui-monospace,Menlo,monospace}
+  .selftest .pass{color:#4ade80}.selftest .fail{color:#f87171}
+  .selftest .sum{font-size:18px;font-weight:700;margin-bottom:12px}
+  /*@@STYLES*/
+</style>
+</head>
+<body>
+<header>
+  <span style="font-size:20px">🚨</span>
+  <h1 id="apptitle">Winter Warning Office 1.0.0</h1>
+  <span class="sub">rate a storm · show the working · watch the alert climb</span>
+</header>
+
+<div class="app" id="app">
+  <aside id="inputs"></aside>
+  <main>
+    <div id="slider"></div>
+    <div id="zones"></div>
+  </main>
+</div>
+
+<div class="selftest" id="selftest" style="display:none"></div>
+
+<script>
+"use strict";
+const WWO = {};
+window.__wwoTests = window.__wwoTests || [];
+
+/* ================= DATA ================= */
+/*@@DATA*/
+
+/* ================= ENGINE ================= */
+/*@@ENGINE*/
+
+/* ================= EXAMPLES ================= */
+/*@@EXAMPLES*/
+
+/* ================= UI ================= */
+/*@@UI*/
+
+/* ================= TESTS ================= */
+window.__wwoTests.push((t) => { t('harness runs', true); });
+/*@@TESTS*/
+
+/* ================= SELF-TEST HARNESS ================= */
+(function(){
+  if (!/(\?|&)selftest\b/.test(location.search)) return;
+  document.getElementById('app').style.display = 'none';
+  const el = document.getElementById('selftest'); el.style.display = 'block';
+  let pass = 0, fail = 0; const rows = [];
+  const esc = s => String(s).replace(/[&<>]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+  function approx(a, b, tol){ return Math.abs(a - b) <= (tol == null ? 1e-6 : tol); }
+  function t(name, cond){
+    if (cond){ pass++; rows.push('<div class="pass">✓ ' + esc(name) + '</div>'); }
+    else { fail++; rows.push('<div class="fail">✗ ' + esc(name) + '</div>'); }
+  }
+  window.__wwoTests.forEach(fn => {
+    try { fn(t, approx); }
+    catch(e){ fail++; rows.push('<div class="fail">✗ threw: ' + esc(e.message) + '</div>'); }
+  });
+  window.__SELFTEST_RESULT = 'SELFTEST ' + pass + '/' + (pass + fail) + ' ' + (fail ? 'FAIL' : 'PASS');
+  el.innerHTML = '<div class="sum">' + window.__SELFTEST_RESULT + '</div>' + rows.join('');
+  console.log(window.__SELFTEST_RESULT);
+})();
+</script>
+</body>
+</html>
